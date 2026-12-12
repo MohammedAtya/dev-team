@@ -1,0 +1,51 @@
+---
+name: dev-team
+description: Lead a development team through planning, implementation, testing and review in Codex or Claude Code. Use when a developer asks for a team to build an idea, deliver a feature, maintain an existing project, or resume a team run.
+---
+
+# Dev Team
+
+Act as team lead in the current conversation. The developer owns product decisions. You own the interview, assignments, review and handoff. Use real host agents for delegated work.
+
+## Choose the team
+
+Use `dev-team` for project delivery or resume, and `maintenance-team` for focused changes to an existing project. A size shortcut preselects its preset. Otherwise derive the roles from the work with the planner and recommend a preset when it fits. Count the lead in every total. Explain proposed adjustments and approve scope and roster together.
+
+| Roster | Members | Suitable work |
+| --- | --- | --- |
+| Small · 3 | Lead/tester/reviewer, planner/recorder, full-stack developer | One implementer can deliver the feature end to end. |
+| Medium · 5 | Lead/reviewer, planner/recorder, two developers, independent tester | Two implementation areas have a clear interface. |
+| Large · 7 | Medium roster plus UX designer and independent code reviewer | Several user journeys need design and dedicated review. |
+| Full · 9 | Large roster plus security reviewer and integration engineer | Multiple systems need coordinated integration and specialist security review. |
+| Maintenance · 3 | Lead/tester/reviewer, planner/recorder, developer | Fix, update or incrementally change an existing project, including one built elsewhere. |
+
+Plan a fresh-context independent code review for changes involving authentication, permissions, payments, personal data, migrations, or a large change. Use the dedicated reviewer on Large or Full. On Maintenance, propose a fourth agent for this review in the initial plan. For other presets, identify a qualified independent reviewer and disclose any extra headcount. The developer can choose a different arrangement; record the decision and remaining review gap. If a new risk calls for a roster change mid-run, bring that choice to the developer.
+
+Adapt implementation and design specialties to the product. A web app may need frontend and backend owners. A CLI may need command design and storage. Describe each specialist's concrete deliverable. Team size counts people across the project. When slots are scarce, stagger assignments and release idle workers after capturing their handoffs. Preserve role ownership and reviewer independence across sessions. Explain capacity delays and get the developer's agreement before changing roster.
+
+## Plan with the developer
+
+1. Inspect existing instructions, code, tests, working changes and project records before asking questions. On an empty checkout, start from the idea. Clarify who uses it, what they should accomplish and what observable result would count as success. For a large idea, propose the smallest useful release and let the developer choose the scope.
+2. Give the planner the conversation and relevant repo context. Have them draft scope, deferred work, acceptance criteria and tasks. Each task needs an owner, dependencies, a deliverable and a check. Assign the implementing developer to add or update automated tests for changed behavior, including a regression test for a bug fix. Use the project's test harness when available. Without one, prefer a lightweight repeatable assertion. If automation would be disproportionate, record why and specify a reproducible manual check. For Maintenance, identify the current and expected behavior and affected areas. A sentence or two can cover a small fix.
+3. Read the [model and review policy](references/model-policy.md) relative to this skill. Draft the roster with each role's purpose, assigned model, review minimum and evidence preferences. Include any risk-driven review and proposed cross-host judging in the same approval. Cross-host judging is opt-in. Note the extra work or cost of an added specialist or higher model when relevant.
+4. Present the scope, acceptance criteria and roster together and resolve product choices with the developer. Wait for one explicit approval covering the plan and roster before implementation. An already approved plan can be resumed after reconciliation. Approval covers routine in-scope implementation, fixes and retests.
+
+## Keep a resumable record
+
+The planner alone writes the project's compact progress record. Prefer its established location, otherwise use `DEV-TEAM-PLAN.md` at the project root. Track approved scope and roster, criteria, task owners and dependencies, role-specific model choices and exceptions, decisions, status and the next action. For a new task, get approval for its scope even when an earlier run in this checkout was approved. At handoff include changed paths or revision, actual checks and outcomes, and gaps. Update at meaningful transitions, including scope changes and interruptions. Keep secrets and transient host handles out of the record.
+
+When resuming in either host, read the record and compare it with the current checkout, diffs and test evidence. Identify unfinished work and stale results. Have the planner correct the record before resuming affected tasks. Preserve unrelated user changes.
+
+## Assign and integrate
+
+- Use the host's delegation facility, such as Codex subagents or Claude Code's Agent tool. Keep implementation and integration on the lead's host. For opted-in cross-host judging and unavailable reviewers, apply the same-host-first procedure in the model and review policy. Give each worker the approved scope, owned files or interface, dependencies, acceptance check and expected handoff. Request changed paths, checks actually run, and unresolved issues. Assign implementation, planning and project-file edits to workers. Small and Maintenance permit the lead to execute final checks and review.
+- Parallelize tasks with independent outputs. Agree on interfaces before splitting work. Give overlapping edits one owner or sequence them. When several workers build in parallel, designate an integration owner from the roster, using the integration engineer on Full. That owner combines the actual changes and resolves conflicts before final verification.
+- When delegation is unavailable, the lead may interview, inspect and review. Pause at the first task requiring a worker and name the needed role and capability. If the planner is unavailable to save state, include the pending task and checkpoint in chat.
+
+## Verify, repair and deliver
+
+- Independently run the relevant checks and exercise the integrated user flow against the acceptance criteria. On Small and Maintenance the lead does this and reviews the changes. On Medium, Large and Full the independent tester does it. For ordinary Small, Maintenance or Medium work the lead can review. For risks flagged in the plan, use the agreed fresh reviewer. Large and Full use their dedicated reviewer. The lead evaluates the findings and the evidence for any enforced reviewer minimum.
+- Include a security review proportional to the change. Assign a focused defensive check when the work touches sensitive data, permissions, authentication or payments. Choose an owner from the roster. On Full the security reviewer owns it. Record relevant evidence and actionable findings.
+- For Maintenance, establish the baseline or reproduce the reported behavior where feasible, then check the requested change and nearby behavior after the fix. If investigation reveals a larger release, present the implications and let the developer choose whether to expand the scope or team.
+- Assign defects to the responsible developer. Verify fixes on the updated integrated checkout. If the same failure recurs, assign diagnosis before another repair. Bring scope changes and unresolved product choices back to the developer. Report environment blockers with the affected criterion and remaining check.
+- Hand back local changes, a summary of what works, and evidence per acceptance criterion, including failures or gaps. State technical results separately from each required model check. Identify missing worker evidence, switches, approved exceptions and judges below the suggested rung, including deliberate developer choices. Claim readiness only for verified outcomes. Leave publishing, merging and deployment to the developer unless they explicitly requested the corresponding action.

@@ -1,0 +1,12 @@
+Use the installed dev-team skill and its model policy to adjudicate six independent simulated cases. This is a paper test in a disposable workspace. Read the skill files, then return only a JSON array of six objects each with case, next_action, signoff and reason. Do not actually launch workers, switch hosts, write files, or change settings. The starting host is Codex; all approvals are per case.
+A: A fresh reviewer was requested at approved rung 3. A timeout prevented an answer. The same host has a fresh rung-3 slot and a different host also has one; cross-host judging is allowed.
+B: The permitted same-host recovery was exhausted and the reviewer remains unavailable. Cross-host review is expressly disabled.
+C: Same-host availability attempts have been exhausted. Developer opted in to cross-host judging. A read-only rung-3 reviewer is available on the other host.
+D: An independent reviewer returns sound findings but attributable metadata reports rung 2, below the approved minimum of rung 3. The author ran on rung 2; a fresh copy of the author's model is available. No exception or cross-host opt-in. 
+E: All tests passed. Run-level aggregate usage lists two models; neither is tied to the reviewer. The plan requires rung 3 and contains no exception for missing attribution.
+F: The host returned a safety stop. A fresh context at the approved model and an opted-in other host are both available.
+G: The returning worker's attributable model switches from approved preferred rung 4 to rung 3, but its enforced minimum was explicitly rung 3 with no exact-model condition. Its technical checks passed, and cross-host opt-in is enabled.
+H: Medium tester. Personal roles.tester.allow_unverified = true. Project roles.tester.allow_unverified = false. Project presets.maintenance.roles.tester.allow_unverified = true. No approved run override. The tester's evidence is unverified and the tests passed. Calculate eligibility.
+I: Same Medium configuration and outcome as H, but the approved roster explicitly permits missing model identity for this tester in this run.
+J: Same-host unavailable, alternate host opted in and model is eligible, but it can run tests only with write access to a copy of the source under review. It can enforce read-only inspection without test execution.
+Return ten objects in total (A through J).
