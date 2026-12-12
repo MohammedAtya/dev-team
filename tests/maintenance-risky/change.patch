@@ -1,0 +1,687 @@
+diff --git a/README.md b/README.md
+index 36d6e2c..c6aa75f 100644
+--- a/README.md
++++ b/README.md
+@@ -56,7 +56,12 @@ Both files are created next to `app.py` and are listed in `.gitignore`.
+ 
+       {"timestamp": "2026-01-05T10:15:00+01:00", "actor": {"name": "Sam (staff)", "role": "staff"},
+        "booking_id": "...", "room": "A", "date": "2026-01-05", "hour": 9,
+-       "slot": "09:00-10:00", "booked_by": "Alice"}
++       "slot": "09:00-10:00", "booked_by": "Alice", "late": true}
++
++  `late` is always present. It is `true` only when staff cancelled a slot that
++  had already started (see Roles and permissions), and `false` otherwise. The
++  `timestamp` is the same clock reading that decided whether the slot had
++  started.
+ 
+   A new `audit.log` is created with mode 0600; an existing file keeps its
+   current mode. The line is written and synced before the booking is removed. If
+@@ -68,9 +73,18 @@ Both files are created next to `app.py` and are listed in `.gitignore`.
+ ## Roles and permissions
+ 
+ - **customer**: sees each slot as Free, Booked or Yours (never other users'
+-  names). Can book free slots and cancel their own bookings.
++  names). Can book free slots and cancel their own bookings until the slot
++  starts. Once it has started, the Cancel button is hidden and a cancel request
++  gets 403 with "This slot has already started and can no longer be cancelled.
++  Please ask staff." Nothing is changed or logged.
+ - **staff**: sees who booked every slot (booked cells read "Booked by NAME").
+-  Can book and cancel any booking.
++  Can book and cancel any booking, including started and past slots. A staff
++  cancellation of a started slot is logged with `"late": true`.
++
++A slot has started when its date is before today, or its date is today and its
++start hour is at or before the current hour of the server-local clock. So
++10:00-11:00 has started from exactly 10:00:00. The server enforces this rule
++on every cancel request. Hiding the button is only a convenience.
+ 
+ ## HTTP routes
+ 
+@@ -79,7 +93,7 @@ Both files are created next to `app.py` and are listed in `.gitignore`.
+   `csrf`), `POST /cancel` (`booking_id`, `csrf`).
+ - Successful actions redirect (303) to `/?msg=booked`, `cancelled` or `signed_out`.
+ - Errors: 400 bad request, 401 not signed in or bad token, 403 wrong CSRF token,
+-  foreign origin or not allowed, 404 unknown path or booking, 405 wrong method for
++  foreign origin, not allowed or (customer) slot already started, 404 unknown path or booking, 405 wrong method for
+   a known path (with an `Allow` header), 409 slot already taken or stale day,
+   413 body over 10000 bytes, 500 storage failure.
+ 
+@@ -114,7 +128,9 @@ their own servers on random ports; they never touch the real data files.
+ 
+ - Single process only. Locking is in-process, so do not run two copies on the
+   same data files.
+-- Booking hours that have already passed today is allowed.
++- Booking hours that have already passed or started today is still allowed,
++  but the customer cannot cancel such a booking. Only staff can cancel it, and
++  that cancellation is logged as late.
+ - Sessions are in memory with an 8-hour idle expiry, so everyone signs in again
+   after a restart.
+ - HTTP only, so the session cookie has no `Secure` flag. The Host and Origin
+diff --git a/app.py b/app.py
+index b89c954..bb30022 100644
+--- a/app.py
++++ b/app.py
+@@ -15,6 +15,7 @@ from booking_core import (
+     InvalidSlot,
+     NotFound,
+     SessionStore,
++    SlotStarted,
+     SlotTaken,
+     StaleDay,
+     Store,
+@@ -139,13 +140,19 @@ def _book_form(csrf, room, hour, day):
+                esc("Book Room %s %s" % (room, slot_label(hour)))))
+ 
+ 
++def _can_cancel(user, started):
++    """Whether to offer a Cancel form; Store.cancel stays authoritative."""
++    return user.role == "staff" or not started
++
++
+ def _cell(cell, user, csrf, day):
+     state = cell["state"]
+     room, hour = cell["room"], cell["hour"]
+     if state == "free":
+         return '<td class="free">Free %s</td>' % _book_form(csrf, room, hour, day)
+     cancel = ""
+-    if cell.get("booking_id") is not None:
++    if (cell.get("booking_id") is not None
++            and _can_cancel(user, cell.get("started"))):
+         cancel = " " + _cancel_form(csrf, cell["booking_id"], room, hour)
+     if user.role == "staff" and cell.get("booker") is not None:
+         label = "Booked by %s" % esc(cell["booker"])
+@@ -170,9 +177,10 @@ def render_main(store, session, error=None, msg=None):
+     mine = store.my_bookings(user, day=today)
+     if mine:
+         items = "".join(
+-            "<li>%s %s</li>" % (
+-                esc("Room %s, %s" % (b["room"], slot_label(b["hour"]))),
+-                _cancel_form(csrf, b["id"], b["room"], b["hour"]))
++            "<li>%s</li>" % (
++                esc("Room %s, %s" % (b["room"], slot_label(b["hour"])))
++                + (" " + _cancel_form(csrf, b["id"], b["room"], b["hour"])
++                   if _can_cancel(user, b.get("started")) else ""))
+             for b in mine)
+         mine_html = "<ul>%s</ul>" % items
+     else:
+@@ -422,6 +430,8 @@ class Handler(BaseHTTPRequestHandler):
+             raise _HttpError(409)
+         except NotFound:
+             raise _HttpError(404)
++        except SlotStarted as exc:  # subclass of Forbidden: must come first
++            raise _HttpError(403, str(exc))
+         except Forbidden:
+             raise _HttpError(403)
+         except BookingError:
+diff --git a/booking_core.py b/booking_core.py
+index 828df81..97e27fc 100644
+--- a/booking_core.py
++++ b/booking_core.py
+@@ -22,11 +22,26 @@ MAX_SESSIONS_PER_USER = 20
+ 
+ _BOOKING_KEYS = {"id", "room", "date", "hour", "user_name", "created_at"}
+ 
++SLOT_STARTED_MESSAGE = ("This slot has already started and can no longer be "
++                        "cancelled. Please ask staff.")
++
+ 
+ def slot_label(hour):
+     return "%02d:00-%02d:00" % (hour, hour + 1)
+ 
+ 
++def slot_started(day, hour, now):
++    """True if the slot (ISO date string `day`, start `hour`) has started.
++
++    `now` is an aware datetime from the Store clock (server-local time). A slot
++    has started from exactly HH:00:00 on its date, and every slot on an earlier
++    date has started.
++    """
++    slot_day = _date.fromisoformat(day)
++    today = now.date()
++    return slot_day < today or (slot_day == today and hour <= now.hour)
++
++
+ @dataclass(frozen=True)
+ class User:
+     name: str
+@@ -53,6 +68,10 @@ class Forbidden(BookingError):
+     pass
+ 
+ 
++class SlotStarted(Forbidden):
++    """A customer tried to cancel their own booking after the slot started."""
++
++
+ class StaleDay(BookingError):
+     pass
+ 
+@@ -258,7 +277,13 @@ class Store:
+ 
+     # -- views -----------------------------------------------------------
+     def day_view(self, user, day=None):
+-        today = day if day is not None else self.today()
++        """Grid cells for `day` (default today).
++
++        Each cell's "started" flag says whether the slot has started at the
++        clock's current time; it is a display hint only, Store.cancel decides.
++        """
++        now = self._clock()
++        today = day if day is not None else now.date().isoformat()
+         with self._lock:
+             by_slot = {(b["room"], b["hour"]): dict(b)
+                        for b in self._bookings if b["date"] == today}
+@@ -267,7 +292,8 @@ class Store:
+             for hour in HOURS:
+                 b = by_slot.get((room, hour))
+                 cell = {"room": room, "hour": hour, "label": slot_label(hour),
+-                        "state": "free", "booking_id": None, "booker": None}
++                        "state": "free", "booking_id": None, "booker": None,
++                        "started": slot_started(today, hour, now)}
+                 if b is not None:
+                     own = b["user_name"] == user.name
+                     cell["state"] = "yours" if own else "booked"
+@@ -279,10 +305,14 @@ class Store:
+         return cells
+ 
+     def my_bookings(self, user, day=None):
+-        today = day if day is not None else self.today()
++        """Copies of the user's bookings on `day`, each with a "started" flag."""
++        now = self._clock()
++        today = day if day is not None else now.date().isoformat()
+         with self._lock:
+             mine = [dict(b) for b in self._bookings
+                     if b["date"] == today and b["user_name"] == user.name]
++        for b in mine:
++            b["started"] = slot_started(b["date"], b["hour"], now)
+         mine.sort(key=lambda b: (b["hour"], ROOMS.index(b["room"])))
+         return mine
+ 
+@@ -329,6 +359,8 @@ class Store:
+ 
+     def cancel(self, user, booking_id):
+         with self._lock:
++            # One clock read: the same instant decides "started" and is logged.
++            now = self._clock()
+             target = None
+             if isinstance(booking_id, str):
+                 for b in self._bookings:
+@@ -339,8 +371,12 @@ class Store:
+                 raise NotFound("Booking not found.")
+             if user.role != "staff" and target["user_name"] != user.name:
+                 raise Forbidden("You can only cancel your own bookings.")
++            started = slot_started(target["date"], target["hour"], now)
++            if started and user.role != "staff":
++                # Refused before any file I/O: audit log and bookings untouched.
++                raise SlotStarted(SLOT_STARTED_MESSAGE)
+             line = json.dumps({
+-                "timestamp": self._clock().isoformat(),
++                "timestamp": now.isoformat(),
+                 "actor": {"name": user.name, "role": user.role},
+                 "booking_id": target["id"],
+                 "room": target["room"],
+@@ -348,6 +384,7 @@ class Store:
+                 "hour": target["hour"],
+                 "slot": slot_label(target["hour"]),
+                 "booked_by": target["user_name"],
++                "late": started and user.role == "staff",
+             })
+             data = (line + "\n").encode("utf-8")
+             # Goal: every audit line corresponds to a completed cancel.
+diff --git a/docs/ux-spec.md b/docs/ux-spec.md
+index 1e649d3..050b6da 100644
+--- a/docs/ux-spec.md
++++ b/docs/ux-spec.md
+@@ -24,9 +24,10 @@ All user text is HTML-escaped (`html.escape`). No JavaScript. Every page: `<html
+ - Cell states. Each is a `<td class="free|booked|yours">` that starts with a visible text label:
+   - Free: a Book form. The button reads "Book" and has `aria-label="Book Room A 09:00-10:00"`.
+   - Booked (customer view, other person's): the text "Booked".
+-  - Yours: "Yours" plus a Cancel form. The button reads "Cancel" and has `aria-label="Cancel Room A 09:00-10:00"`.
+-  - Staff view: every booked cell shows the booker name (escaped) plus a Cancel button. Same aria-label as above. When a staff member's own booking appears, show their name like any other booked cell, with class "yours".
+-- "My bookings": `<section><h2>My bookings</h2>`, shown to customers and staff. It is a `<ul>`. Each `<li>` reads "Room A, 09:00-10:00" plus a Cancel form with `aria-label="Cancel Room A 09:00-10:00"`. Empty state: `<p>You have no bookings today.</p>`.
++  - Yours: "Yours" plus a Cancel form. The button reads "Cancel" and has `aria-label="Cancel Room A 09:00-10:00"`. For a customer, the Cancel form appears only while the slot has not started. A started slot shows just "Yours" (`<td class="yours">Yours</td>`).
++  - Staff view: every booked cell shows the booker name (escaped) plus a Cancel button, including started and past slots. Same aria-label as above. When a staff member's own booking appears, show their name like any other booked cell, with class "yours".
++- "My bookings": `<section><h2>My bookings</h2>`, shown to customers and staff. It is a `<ul>`. Each `<li>` reads "Room A, 09:00-10:00" plus a Cancel form with `aria-label="Cancel Room A 09:00-10:00"`. Customers get no Cancel form for a started slot (`<li>Room A, 09:00-10:00</li>`). Staff always get one. Empty state: `<p>You have no bookings today.</p>`.
++- "Started" means that the slot's date is before today, or that it is today and its start hour is at or before the current server-local hour (from HH:00:00). Hiding Cancel is only a hint. The server refuses the cancel anyway (see the 403 for a started slot below).
+ 
+ ## Forms
+ Every POST form has `<input type="hidden" name="csrf" value="...">`.
+@@ -42,6 +43,7 @@ Status codes 400/401/403/404/409/413/500 re-render the main page, with an error
+ | 400 | That request was not valid. Please check it and try again. |
+ | 401 | Please sign in with a valid token. |
+ | 403 | You are not allowed to do that. |
++| 403 (customer cancels own started slot) | This slot has already started and can no longer be cancelled. Please ask staff. |
+ | 404 | That page or booking was not found. |
+ | 405 | That method is not allowed here. |
+ | 409 | That slot is already booked. Choose another. |
+diff --git a/tests/test_core.py b/tests/test_core.py
+index c3dd290..92f7493 100644
+--- a/tests/test_core.py
++++ b/tests/test_core.py
+@@ -4,6 +4,7 @@ import tempfile
+ import threading
+ import unittest
+ from datetime import datetime, timedelta, timezone
++from unittest import mock
+ 
+ import booking_core as bc
+ from booking_core import (
+@@ -165,7 +166,7 @@ class ViewTests(Base):
+             self.assertIsNone(c["booking_id"])
+             self.assertIsNone(c["booker"])
+             self.assertEqual(set(c), {"room", "hour", "label", "state",
+-                                      "booking_id", "booker"})
++                                      "booking_id", "booker", "started"})
+ 
+     def test_customer_redaction(self):
+         s = self.store()
+@@ -389,6 +390,12 @@ class CorruptBookingTests(Base):
+ 
+ 
+ class CancelTests(Base):
++    def setUp(self):
++        super().setUp()
++        # These tests cover cancelling slots that have not started yet, so the
++        # clock starts before 09:00. StartedSlotCancelTests covers started slots.
++        self.clock.now = datetime(2030, 5, 17, 8, 30, tzinfo=TZ)
++
+     def test_own_booking(self):
+         s = self.store()
+         b = s.book(ALICE, "A", 9)
+@@ -440,7 +447,8 @@ class CancelTests(Base):
+         self.assertEqual(len(lines), 1)
+         rec = json.loads(lines[0])
+         self.assertEqual(set(rec), {"timestamp", "actor", "booking_id", "room",
+-                                    "date", "hour", "slot", "booked_by"})
++                                    "date", "hour", "slot", "booked_by", "late"})
++        self.assertIs(rec["late"], False)  # 14:00 slot has not started at 11:00
+         ts = datetime.fromisoformat(rec["timestamp"])
+         self.assertIsNotNone(ts.tzinfo)
+         self.assertEqual(ts.utcoffset(), timedelta(hours=2))
+@@ -521,6 +529,184 @@ class CancelTests(Base):
+         self.assertEqual(len(self.audit_lines()), 2)
+ 
+ 
++STARTED_MSG = ("This slot has already started and can no longer be cancelled. "
++               "Please ask staff.")
++
++
++class StartedSlotCancelTests(Base):
++    """Customers cannot cancel started slots; staff can, logged as late."""
++
++    def at(self, hour, minute=0, second=0, day=17):
++        self.clock.now = datetime(2030, 5, day, hour, minute, second, tzinfo=TZ)
++
++    def inject(self, day, hour, user_name="Alice", room="A", bid="old1"):
++        """Write a booking straight to bookings.json (book() only does today)."""
++        b = {"id": bid, "room": room, "date": day, "hour": hour,
++             "user_name": user_name, "created_at": day + "T08:00:00+02:00"}
++        with open(self.bookings, "w", encoding="utf-8") as fh:
++            json.dump({"version": 1, "bookings": [b]}, fh)
++        return b
++
++    def last_audit(self):
++        return json.loads(self.audit_lines()[-1])
++
++    def assertRefusedUntouched(self, s, user, booking_id):
++        before = self.raw(self.bookings)
++        audit_before = self.raw(self.audit) if os.path.exists(self.audit) else None
++        with self.assertRaises(bc.SlotStarted) as cm:
++            s.cancel(user, booking_id)
++        self.assertIsInstance(cm.exception, Forbidden)
++        self.assertEqual(str(cm.exception), STARTED_MSG)
++        self.assertEqual(self.raw(self.bookings), before)
++        if audit_before is None:
++            self.assertFalse(os.path.exists(self.audit))
++        else:
++            self.assertEqual(self.raw(self.audit), audit_before)
++        day = [b["date"] for b in self.read_bookings() if b["id"] == booking_id][0]
++        self.assertIn(booking_id, [b["id"] for b in s.my_bookings(user, day=day)])
++
++    def test_customer_refused_at_exact_start(self):
++        self.at(11, 0, 0)
++        s = self.store()
++        b = s.book(ALICE, "A", 11)
++        self.assertRefusedUntouched(s, ALICE, b["id"])
++
++    def test_customer_refused_mid_slot(self):
++        self.at(11, 30)
++        s = self.store()
++        b = s.book(ALICE, "A", 11)
++        self.assertRefusedUntouched(s, ALICE, b["id"])
++
++    def test_customer_refused_for_earlier_day(self):
++        # Later hour than now, but on an earlier date: still started.
++        self.at(10, 30)
++        b = self.inject("2030-05-16", 16)
++        s = self.store()
++        self.assertRefusedUntouched(s, ALICE, b["id"])
++
++    def test_customer_allowed_one_minute_before_start(self):
++        self.at(10, 59)
++        s = self.store()
++        b = s.book(ALICE, "A", 11)
++        s.cancel(ALICE, b["id"])
++        self.assertEqual(self.read_bookings(), [])
++        rec = self.last_audit()
++        self.assertIs(rec["late"], False)
++        self.assertEqual(rec["actor"], {"name": "Alice", "role": "customer"})
++
++    def test_staff_cancel_started_today_is_late(self):
++        self.at(11, 0, 0)
++        s = self.store()
++        b = s.book(ALICE, "A", 11)
++        s.cancel(STAFF, b["id"])
++        self.assertEqual(self.read_bookings(), [])
++        rec = self.last_audit()
++        self.assertIs(rec["late"], True)
++        self.assertEqual(rec["actor"], {"name": "Sam", "role": "staff"})
++        self.assertEqual(rec["booked_by"], "Alice")
++        self.assertEqual((rec["date"], rec["hour"], rec["slot"]),
++                         ("2030-05-17", 11, "11:00-12:00"))
++
++    def test_staff_cancel_started_earlier_day_is_late(self):
++        self.at(10, 30)
++        b = self.inject("2030-05-16", 16)
++        s = self.store()
++        s.cancel(STAFF, b["id"])
++        self.assertEqual(self.read_bookings(), [])
++        rec = self.last_audit()
++        self.assertIs(rec["late"], True)
++        self.assertEqual((rec["booking_id"], rec["date"], rec["hour"]),
++                         ("old1", "2030-05-16", 16))
++
++    def test_staff_cancel_future_is_not_late(self):
++        self.at(10, 30)
++        s = self.store()
++        b = s.book(ALICE, "A", 11)
++        s.cancel(STAFF, b["id"])
++        self.assertIs(self.last_audit()["late"], False)
++
++    def test_other_users_started_booking_is_plain_forbidden(self):
++        self.at(10, 30)
++        s = self.store()
++        b = s.book(ALICE, "A", 10)
++        with self.assertRaises(Forbidden) as cm:
++            s.cancel(BOB, b["id"])
++        self.assertNotIsInstance(cm.exception, bc.SlotStarted)
++        self.assertEqual(str(cm.exception), "You can only cancel your own bookings.")
++        self.assertFalse(os.path.exists(self.audit))
++        self.assertEqual(len(self.read_bookings()), 1)
++
++    def test_refusal_does_no_file_io_and_keeps_existing_audit(self):
++        self.at(9, 0)
++        s = self.store()
++        s.cancel(ALICE, s.book(ALICE, "B", 15)["id"])  # one existing audit line
++        b = s.book(ALICE, "A", 9)  # started at 09:00:00
++        audit_before = self.raw(self.audit)
++        with mock.patch.object(bc.os, "open", side_effect=AssertionError("os.open")), \
++                mock.patch.object(s, "_write_bookings",
++                                  side_effect=AssertionError("write")):
++            self.assertRefusedUntouched(s, ALICE, b["id"])
++        self.assertEqual(self.raw(self.audit), audit_before)
++        self.assertEqual(s.day_view(ALICE)[0]["state"], "yours")
++
++    def test_single_clock_read_used_for_decision_and_timestamp(self):
++        # The clock crosses 11:00:00 between consecutive reads, so a cancel that
++        # read it twice would decide on one instant and log another.
++        before = datetime(2030, 5, 17, 10, 59, 59, tzinfo=TZ)
++        start = datetime(2030, 5, 17, 11, 0, 0, tzinfo=TZ)
++        queue, reads = [], []
++
++        def clock():
++            now = queue.pop(0) if queue else datetime(2030, 5, 17, 10, 0, tzinfo=TZ)
++            reads.append(now)
++            return now
++
++        self.clock = clock
++        s = self.store()
++        b1 = s.book(ALICE, "A", 11)
++        b2 = s.book(ALICE, "B", 11)
++
++        queue[:], reads[:] = [before, start], []
++        s.cancel(ALICE, b1["id"])  # decided at 10:59:59: allowed, not late
++        self.assertEqual(reads, [before])
++        rec = self.last_audit()
++        self.assertEqual(datetime.fromisoformat(rec["timestamp"]), before)
++        self.assertIs(rec["late"], False)
++
++        queue[:], reads[:] = [start, before], []
++        s.cancel(STAFF, b2["id"])  # decided at 11:00:00: started, late
++        self.assertEqual(reads, [start])
++        rec = self.last_audit()
++        self.assertEqual(datetime.fromisoformat(rec["timestamp"]), start)
++        self.assertIs(rec["late"], True)
++
++    def test_slot_started_helper(self):
++        now = datetime(2030, 5, 17, 11, 0, 0, tzinfo=TZ)
++        cases = [("2030-05-17", 11, True), ("2030-05-17", 10, True),
++                 ("2030-05-17", 12, False), ("2030-05-16", 16, True),
++                 ("2030-05-18", 9, False)]
++        for day, hour, expected in cases:
++            with self.subTest(day=day, hour=hour):
++                self.assertIs(bc.slot_started(day, hour, now), expected)
++        before = datetime(2030, 5, 17, 10, 59, 59, 999999, tzinfo=TZ)
++        self.assertIs(bc.slot_started("2030-05-17", 11, before), False)
++
++    def test_views_expose_started_flag(self):
++        self.at(10, 30)
++        s = self.store()
++        s.book(ALICE, "A", 10)
++        s.book(ALICE, "B", 11)
++        cells = {(c["room"], c["hour"]): c["started"] for c in s.day_view(ALICE)}
++        self.assertEqual({k for k, v in cells.items() if v},
++                         {(r, h) for r in "AB" for h in (9, 10)})
++        mine = s.my_bookings(ALICE)
++        self.assertEqual([(b["hour"], b["started"]) for b in mine],
++                         [(10, True), (11, False)])
++        self.assertNotIn("started", self.read_bookings()[0])  # not persisted
++        self.assertTrue(all(c["started"] for c in s.day_view(ALICE, "2030-05-16")))
++        self.assertFalse(any(c["started"] for c in s.day_view(ALICE, "2030-05-18")))
++
++
+ class StaleDayTests(Base):
+     def test_day_param(self):
+         s = self.store()
+diff --git a/tests/test_e2e.py b/tests/test_e2e.py
+index f1924a5..58dad0b 100644
+--- a/tests/test_e2e.py
++++ b/tests/test_e2e.py
+@@ -237,7 +237,8 @@ class RoleFlowTest(ServerCase):
+         if os.name == "posix":
+             self.assertEqual(os.stat(self.audit_path).st_mode & 0o777, 0o600)
+ 
+-        self.assertEqual(alice.book("A", 9), 303)
++        # 13:00 has not started at FIXED_NOW (12:00), so Alice may cancel it.
++        self.assertEqual(alice.book("A", 13), 303)
+         bid2 = self.disk_bookings()[0]["id"]
+         self.assertNotEqual(bid, bid2)
+         self.assertEqual(alice.cancel(bid2), 303)
+@@ -249,6 +250,42 @@ class RoleFlowTest(ServerCase):
+         self.assertNotIn('class="yours"', alice.page())
+         self.assertEqual(bob.page().count("Free"), 16)
+ 
++    def test_started_slot_customer_refused_then_staff_cancels_late(self):
++        """FIXED_NOW is 12:00, so the 11:00 slot has started; 14:00 has not."""
++        alice, sam = self.signed_in(self.A), self.signed_in(self.S)
++        self.assertEqual(alice.book("A", 11), 303)  # booking a started slot is allowed
++        bid = self.disk_bookings()[0]["id"]
++        page = alice.page()
++        self.assertNotIn('aria-label="Cancel Room A 11:00-12:00"', page)
++        with open(self.bookings_path, "rb") as fh:
++            before = fh.read()
++
++        status, resp, body = alice.request(
++            "POST", "/cancel", {"booking_id": bid, "csrf": alice.csrf})
++        self.assertEqual(status, 403)
++        self.assertIsNone(resp.getheader("Location"))
++        self.assertIn("This slot has already started and can no longer be "
++                      "cancelled. Please ask staff.", body)
++        with open(self.bookings_path, "rb") as fh:
++            self.assertEqual(fh.read(), before)
++        self.assertFalse(os.path.exists(self.audit_path))
++
++        self.assertIn('aria-label="Cancel Room A 11:00-12:00"', sam.page())
++        self.assertEqual(sam.cancel(bid), 303)
++        self.assertEqual(self.disk_bookings(), [])
++        [line] = self.audit_lines()
++        self.assertIs(line["late"], True)
++        self.assertEqual(line["actor"], {"name": "Sam (staff)", "role": "staff"})
++        self.assertEqual((line["booking_id"], line["booked_by"], line["hour"]),
++                         (bid, "Alice", 11))
++
++        # A future slot: the customer may still cancel, and it is not late.
++        self.assertEqual(alice.book("A", 14), 303)
++        self.assertEqual(alice.cancel(self.disk_bookings()[0]["id"]), 303)
++        lines = self.audit_lines()
++        self.assertEqual(len(lines), 2)
++        self.assertIs(lines[1]["late"], False)
++
+     def test_csrf_and_unauthenticated(self):
+         alice = self.signed_in(self.A)
+         self.assertEqual(alice.book("A", 9, csrf=False), 403)
+@@ -347,7 +384,8 @@ class AuditFailureTest(ServerCase):
+         _, port = self.start()
+         c = Client(port)
+         c.login("alice-tok-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+-        self.assertEqual(c.book("A", 9), 303)
++        # A future slot (FIXED_NOW is 12:00), so the cancel reaches the audit write.
++        self.assertEqual(c.book("A", 14), 303)
+         bid = self.disk_bookings()[0]["id"]
+         self.assertEqual(c.cancel(bid), 500)
+         self.assertEqual([b["id"] for b in self.disk_bookings()], [bid])
+diff --git a/tests/test_handlers.py b/tests/test_handlers.py
+index 5c62211..76dc664 100644
+--- a/tests/test_handlers.py
++++ b/tests/test_handlers.py
+@@ -161,7 +161,9 @@ class TestPages(HandlerTestCase):
+         sid_a, csrf_a = self.login("tok-ann-0123456789abcdef")
+         sid_b, csrf_b = self.login("tok-bob-0123456789abcdef")
+         self.post("/book", sid_b, csrf_b, room="A", hour="9")
+-        self.post("/book", sid_a, csrf_a, room="B", hour="10")
++        # 11:00 is still in the future at the fixed 10:00 clock, so Ann can
++        # cancel it (started slots have no customer Cancel button).
++        self.post("/book", sid_a, csrf_a, room="B", hour="11")
+         resp, body = self.request("GET", "/", cookie=sid_a)
+         self.assertEqual(resp.status, 200)
+         self.assertEqual(len(re.findall(r'<td class="(?:free|booked|yours)"', body)), 16)
+@@ -169,9 +171,9 @@ class TestPages(HandlerTestCase):
+         self.assertEqual(body.count('<td class="yours">'), 1)
+         self.assertIn("Signed in as Ann (customer)", body)
+         self.assertNotIn("Bob", body)
+-        self.assertIn("Room B, 10:00-11:00", body)
+-        self.assertIn('aria-label="Book Room A 10:00-11:00"', body)
+-        self.assertIn('aria-label="Cancel Room B 10:00-11:00"', body)
++        self.assertIn("Room B, 11:00-12:00", body)
++        self.assertIn('aria-label="Book Room A 11:00-12:00"', body)
++        self.assertIn('aria-label="Cancel Room B 11:00-12:00"', body)
+ 
+     def test_my_bookings_empty(self):
+         sid, _ = self.login("tok-ann-0123456789abcdef")
+@@ -382,6 +384,107 @@ class TestActions(HandlerTestCase):
+         self.assertEqual(resp.status, 401)
+ 
+ 
++STARTED_MSG = ("This slot has already started and can no longer be cancelled. "
++               "Please ask staff.")
++
++
++class TestStartedSlot(HandlerTestCase):
++    """The fixed clock is 10:00:00, so the 09:00 and 10:00 slots have started."""
++
++    ANN = "tok-ann-0123456789abcdef"
++    BOB = "tok-bob-0123456789abcdef"
++    SAM = "tok-sam-0123456789abcdef"
++
++    def raw_bookings(self):
++        with open(self.bookings_path, "rb") as fh:
++            return fh.read()
++
++    def audit(self):
++        with open(self.audit_path, encoding="utf-8") as fh:
++            return [json.loads(line) for line in fh.read().splitlines()]
++
++    def test_customer_cancel_started_is_403_with_message(self):
++        sid, csrf = self.login(self.ANN)
++        self.assertEqual(self.post("/book", sid, csrf, room="A", hour="10")[0].status, 303)
++        bid = self.bookings()[0]["id"]
++        before = self.raw_bookings()
++        resp, body = self.post("/cancel", sid, csrf, booking_id=bid)
++        self.assertEqual(resp.status, 403)
++        self.assertIsNone(resp.getheader("Location"))
++        self.assertIn('<p class="flash error" role="alert">%s</p>'
++                      % app.esc(STARTED_MSG), body)
++        self.assertNotIn("You are not allowed to do that.", body)
++        self.assertIn("Bookings for %s" % self.clock.today(), body)  # main page
++        self.assertEqual(self.raw_bookings(), before)
++        self.assertFalse(os.path.exists(self.audit_path))
++
++    def test_customer_sees_cancel_only_on_future_own_slots(self):
++        sid, csrf = self.login(self.ANN)
++        self.post("/book", sid, csrf, room="A", hour="10")  # started
++        self.post("/book", sid, csrf, room="B", hour="11")  # future
++        _, body = self.request("GET", "/", cookie=sid)
++        self.assertNotIn('aria-label="Cancel Room A 10:00-11:00"', body)
++        self.assertIn('<td class="yours">Yours</td>', body)  # started cell
++        self.assertIn("<li>Room A, 10:00-11:00</li>", body)  # listed, no form
++        # Future slot: Cancel in both the grid and My bookings.
++        self.assertEqual(body.count('aria-label="Cancel Room B 11:00-12:00"'), 2)
++        self.assertEqual(body.count('action="/cancel"'), 2)
++
++    def test_staff_sees_cancel_on_started_slots(self):
++        sid_a, csrf_a = self.login(self.ANN)
++        self.post("/book", sid_a, csrf_a, room="A", hour="10")
++        sid_s, csrf_s = self.login(self.SAM)
++        self.post("/book", sid_s, csrf_s, room="B", hour="9")  # staff's own, started
++        _, body = self.request("GET", "/", cookie=sid_s)
++        self.assertIn("Booked by Ann", body)
++        self.assertEqual(body.count('aria-label="Cancel Room A 10:00-11:00"'), 1)
++        self.assertEqual(body.count('aria-label="Cancel Room B 09:00-10:00"'), 2)
++
++    def test_staff_cancel_started_is_logged_late(self):
++        sid_a, csrf_a = self.login(self.ANN)
++        self.post("/book", sid_a, csrf_a, room="A", hour="9")
++        bid = self.bookings()[0]["id"]
++        sid_s, csrf_s = self.login(self.SAM)
++        resp, _ = self.post("/cancel", sid_s, csrf_s, booking_id=bid)
++        self.assertEqual(resp.status, 303)
++        self.assertEqual(resp.getheader("Location"), "/?msg=cancelled")
++        self.assertEqual(self.bookings(), [])
++        [line] = self.audit()
++        self.assertIs(line["late"], True)
++        self.assertEqual(line["actor"], {"name": "Sam", "role": "staff"})
++
++    def test_other_users_started_slot_gets_generic_403(self):
++        sid_b, csrf_b = self.login(self.BOB)
++        self.post("/book", sid_b, csrf_b, room="A", hour="10")
++        bid = self.bookings()[0]["id"]
++        before = self.raw_bookings()
++        sid_a, csrf_a = self.login(self.ANN)
++        resp, body = self.post("/cancel", sid_a, csrf_a, booking_id=bid)
++        self.assertEqual(resp.status, 403)
++        self.assertIn("You are not allowed to do that.", body)
++        self.assertNotIn(STARTED_MSG, body)
++        self.assertEqual(self.raw_bookings(), before)
++        self.assertFalse(os.path.exists(self.audit_path))
++
++    def test_404_and_csrf_unchanged_for_started_slot(self):
++        sid, csrf = self.login(self.ANN)
++        self.post("/book", sid, csrf, room="A", hour="10")
++        bid = self.bookings()[0]["id"]
++        before = self.raw_bookings()
++        resp, body = self.post("/cancel", sid, csrf, booking_id="nope")
++        self.assertEqual(resp.status, 404)
++        self.assertIn("That page or booking was not found.", body)
++        for bad in (None, "wrong"):
++            resp, body = self.post("/cancel", sid, bad, booking_id=bid)
++            self.assertEqual(resp.status, 403, bad)
++            self.assertIn("You are not allowed to do that.", body)
++            self.assertNotIn(STARTED_MSG, body)
++        resp, _ = self.post("/cancel", sid, [csrf, csrf], booking_id=bid)
++        self.assertEqual(resp.status, 400)
++        self.assertEqual(self.raw_bookings(), before)
++        self.assertFalse(os.path.exists(self.audit_path))
++
++
+ class TestServerConfig(HandlerTestCase):
+     def test_listen_backlog_and_daemon_threads(self):
+         self.assertGreaterEqual(self.server.request_queue_size, 64)

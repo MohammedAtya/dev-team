@@ -1,0 +1,5 @@
+bookings.json
+audit.log
+*.tmp
+__pycache__/
+*.pyc

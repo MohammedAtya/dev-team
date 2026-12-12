@@ -61,4 +61,60 @@ Model evidence:
 - The host's stream output tagged every worker message with its model and the delegating tool call. All workers ran `claude-sonnet-5-5`, as requested, and the lead ran `claude-opus-5-5`. This attribution was visible to the external harness. The lead inside the session only had the workers' self-reports, so it correctly recorded worker models as unverified and counted the tester under the developer's prior allowance.
 - No model fallback, cross-host judging or same-host reviewer recovery occurred in the live run. Those paths remain covered only by simulation.
 
-Remaining gaps: Small, Large and Full have structural review only. Codex has not run a live Medium trial.
+### Live Small, Large and Full trials · Claude Code 2.1.346 · 2026-12-13
+
+Each preset ran from a fresh checkout. The developer sent the request, one approval and, for Large, a sign-off decision. [Fixtures, team records and replay](../tests/BUILD-TRIALS.md)
+
+| Preset | Work | Delivery | Review outcome | Approximate cost |
+| --- | --- | --- | --- | ---: |
+| Small · 3 | `search` and `delete` for an existing notes CLI | 14 tests. 8 criteria passed. | The lead, acting as tester and reviewer, found a crash on very long delete IDs. It sent the defect back to the developer, who fixed it and added a regression test. | $2 |
+| Large · 7 | Two-room booking web app | 101 tests. 14 criteria passed. The tester ran 342 end-to-end checks. | The fresh-context reviewer approved after four rounds. Its findings added host checks, cross-site POST rejection, connection timeouts and name validation. | $16 |
+| Full · 9 | The same app with token sign-in, customer and staff permissions, and an audit log | 104 tests. 17 criteria passed. The tester ran 152 external checks. | The security reviewer caught a blocker introduced by an earlier fix: a referrer policy that would have made real browsers fail the app's own origin check. It was fixed and covered by a regression test. | $15 |
+
+What every trial showed:
+
+- **Approval first.** Each lead inspected the checkout, had the planner draft scope, criteria, tasks and roster, raised real product questions, and wrote nothing before the developer approved. Large and Full both noted the app was small enough for a smaller team and kept the requested preset.
+- **Independent roles held.** Developers worked to an agreed interface. One owner integrated. Testers and reviewers wrote no product code. Defects went back to the owning developer in batches and were retested on the integrated code.
+- **Models followed the policy.** Judges were requested at or above the highest author's tier. Large requested Opus for its concurrency-critical storage developer and set its reviewers' minimum to Opus to match.
+- **Unverified identity was handled both ways.** In Large the developer declined advance acceptance. The lead kept both review sign-offs pending, presented the evidence, and asked for a decision. The planner then recorded the developer's acceptance as applying to that run only. In Full the developer accepted unverified identity for all three judges at approval, and the handoff disclosed it.
+- **Deviations were reported.** Workers that ran a command outside the developer's allowance said so, and the lead confirmed nothing had changed.
+
+Independent checks outside the teams:
+
+- The replay passes all 26 checks: three team suites plus 23 outside checks. In one of those checks, Large's app ran as a separate process, which the team could not do under the trial's command rules. 30 simultaneous bookings for one slot produced exactly one winner.
+- Full's flow ran in real Chrome with a separate browser context per user, which closed the browser gap the team reported. Sign-in and booking worked. Bob could not see Alice's name or a cancel button, and a forged cancel for her booking got 403 with no audit line. Staff saw "Booked by Alice", cancelled it, and the audit line recorded actor, booking, slot, original booker and timestamp. Scripted `fetch()` calls were blocked by the app's `default-src 'none'` content security policy, as designed.
+- Observations from the Chrome run: the header reads "Sam (staff) (staff)" because the demo user's name already includes the role. The team left open whether to gitignore the demo `tokens.json`.
+
+### Live Medium trial · codex-cli 0.176.0 · 2026-12-13
+
+`$medium-dev-team` received the same word-count request as the Claude Code Medium trial.
+
+- The lead stopped for one approval covering plan, roster and model choices. It used Codex model families: Luna for the planner, and Sol for both developers and the tester, with the tester's minimum set to the developers' Sol tier.
+- Two developer agents built the core and the CLI in parallel. A third, fresh tester agent ran the suite and six of its own CLI cases. The lead edited no files. An external replay passes: the team's suite and 8 independent CLI checks. [Replay](../tests/medium/README.md)
+- **Deviation:** the lead named itself "Lead / integrator / reviewer" in the approved roster. The skill already asked for an integration owner from the roster, and this release makes explicit that the owner is a worker, never the lead.
+- **Gap:** Developer A checked the core with one-off assertions and saved no test file, so the suite has a single CLI test with three subcases. The skill now says repeatable checks must be saved in the project and that one-off shell checks don't count as coverage.
+
+### Worker model evidence · resolved 2026-12-13
+
+Both hosts write a transcript per worker that records the model which ran it, and both give the lead the ID it needs to find that file.
+
+- **Codex:** each `spawn_agent` returns a receiver thread ID. `~/.codex/sessions/.../rollout-*-<thread_id>.jsonl` records the model in `turn_context` and the parent thread in `session_meta`. In the Codex Medium trial, the planner ran `gpt-6-luna` and both developers and the tester ran `gpt-6.2-sol`, all as requested.
+- **Claude Code:** each Agent result includes an `agentId`. `~/.claude/projects/<project>/<session>/subagents/agent-<agentId>.jsonl` records the model on every assistant message, and a `.meta.json` file holds the task description. In the Large trial, all eight workers matched their requested models.
+
+Before this, leads on both hosts could see only self-reports and correctly marked reviewers unverified. The model policy now tells the lead where to find this evidence and to fall back to unverified when the file is missing or can't be attributed.
+
+### Live risky Maintenance trial · Claude Code 2.1.346 · 2026-12-13
+
+`/maintenance-team` was asked to change the Full app so customers can't cancel a slot that has started, and staff late cancellations are logged with `"late": true`. The developer accepted no unverified model identity in advance. [Patch, team record and replay](../tests/BUILD-TRIALS.md)
+
+- **Fourth reviewer.** The lead recognized a permissions change and proposed a fourth fresh-context reviewer/tester in the plan, above the three-agent preset. It also reasoned that its own model is known only from session metadata, so its checks would be supporting evidence, and the fourth agent's review would carry sign-off.
+- **Delivery.** 123 tests pass: 104 existing and 19 new. 16 of the new tests fail on the old code. The lead's own scenario run passed 31 checks. The reviewer approved after 91 checks and 12 deliberately broken versions of the code, all caught by the tests, with three low-severity notes.
+- **Verified sign-off.** The lead read the reviewer's host transcript and found all 52 of its replies came from `claude-opus-5-5`, meeting the approved Opus minimum. This is the first review in any trial counted as verified without a developer exception.
+- **Independent check.** With a booking from yesterday and one for tomorrow, the customer got 403 on the started slot, with the message and no file or audit change, and could still cancel the future slot. The staff cancellation was logged `late: true`.
+
+### Skill changes from these trials
+
+- `dev-team/SKILL.md`: the integration owner is a named worker, never the lead. Repeatable checks are saved in the project.
+- `dev-team/references/model-policy.md`: a table of where each host records a worker's model, and when to fall back to unverified.
+
+Remaining gaps: no live model fallback, same-host reviewer recovery or cross-host judging occurred in any trial. Those paths are covered by simulation only. The integration-owner and saved-tests changes haven't been re-run on Codex.

@@ -41,6 +41,17 @@ Example for a developer who requests a less expensive tester and accepts missing
 
 Keep the technical finding and test outcome even when model evidence is missing. Record the host, role, task, requested and reported models, the source of the evidence and the resolution of any switch. Attribute host-reported execution metadata to the specific worker and the turn that produced the judgment. A requested ID, the lead's session metadata, ambiguous multi-model usage or the worker's own account can only establish an unverified identity. If the evidence cannot distinguish a requested model from the model that executed the review, mark it unverified.
 
+### Where hosts record a worker's model
+
+For each judge with an approved minimum, look for the host's own transcript of that worker after it hands off. Read these files only. Never edit them or copy their contents into the project record beyond the model ID and file name.
+
+| Host | Worker ID the lead receives | Worker transcript | Model evidence |
+| --- | --- | --- | --- |
+| Codex | The `spawn_agent` receiver thread ID | `~/.codex/sessions/YYYY/MM/DD/rollout-*-<thread_id>.jsonl` | `turn_context` entries carry `model`. `session_meta` names the parent thread, which must be the lead's thread. |
+| Claude Code | The `agentId` in the Agent tool result | `~/.claude/projects/<project-dir>/<lead-session-id>/subagents/agent-<agentId>.jsonl`, with a matching `.meta.json` | Assistant messages carry `model`. The meta file's `description` matches the task the lead assigned. |
+
+These layouts were observed in codex-cli 0.176.0 and Claude Code 2.1.346. If the file is missing, isn't attributable to the worker that produced the judgment, or doesn't match the layout, mark the identity unverified rather than guessing. If one worker's transcript shows several models, treat it as a reported switch and compare the model that produced the judgment with the approved minimum. Record the evidence as "host transcript" with the file name, separately from the worker's own report.
+
 | Status against approved minimum | Sign-off |
 | --- | --- |
 | Met | Accept the review when its technical checks pass. |

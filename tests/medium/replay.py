@@ -1,4 +1,4 @@
-"""Replay the delivered Medium trial: run the team's suite and independent CLI checks."""
+"""Replay both Medium trials (Claude Code and Codex): run each team's suite and independent CLI checks."""
 import json
 import shutil
 import subprocess
@@ -6,7 +6,8 @@ import sys
 import tempfile
 from pathlib import Path
 
-DELIVERED = Path(__file__).resolve().parent / "delivered"
+HERE = Path(__file__).resolve().parent
+TRIALS = {"claude": HERE / "delivered", "codex": HERE / "codex" / "delivered"}
 
 # Checked independently of the team's own tests. Escapes keep the source ASCII.
 CASES = [
@@ -21,17 +22,17 @@ CASES = [
 ]
 
 
-def main():
+def replay(host, delivered):
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
-        for path in DELIVERED.iterdir():
+        for path in delivered.iterdir():
             if path.suffix == ".py":
                 shutil.copy(path, work / path.name)
         suite = subprocess.run(
             [sys.executable, "-B", "-m", "unittest", "-q"], cwd=work, capture_output=True, text=True
         )
         ran = next(line for line in suite.stderr.splitlines() if line.startswith("Ran "))
-        print(f"team suite: {ran}, {'OK' if suite.returncode == 0 else 'FAILED'}")
+        print(f"{host}: team suite: {ran}, {'OK' if suite.returncode == 0 else 'FAILED'}")
         if suite.returncode:
             print(suite.stderr)
             return 1
@@ -42,10 +43,14 @@ def main():
             )
             actual = json.loads(result.stdout.decode("utf-8"))
             if actual != expected or not all(type(v) is int for v in actual.values()):
-                print(f"FAIL {value!r}: expected {expected}, got {actual}")
+                print(f"{host}: FAIL {value!r}: expected {expected}, got {actual}")
                 return 1
-        print(f"{len(CASES)} independent CLI checks passed")
+        print(f"{host}: {len(CASES)} independent CLI checks passed")
     return 0
+
+
+def main():
+    return max(replay(host, path) for host, path in TRIALS.items())
 
 
 if __name__ == "__main__":
