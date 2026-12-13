@@ -10,12 +10,13 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-import install
-from scripts.build_release import build
-
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / ".agents/skills"
+sys.path.insert(0, str(ROOT))
+
+import install
+from scripts.build_release import build
 
 
 class ReleaseTests(unittest.TestCase):
@@ -69,7 +70,7 @@ class ReleaseTests(unittest.TestCase):
                 installed = folder / path.relative_to(SOURCE)
                 self.assertEqual(installed.read_bytes(), path.read_bytes())
                 self.check_links(installed)
-            for name in ("teams.py", "limits.py"):
+            for name in ("teams.py", "limits.py", "progress.py", "progress_state.py"):
                 path = Path("dev-team/scripts") / name
                 self.assertEqual((folder / path).read_bytes(), (SOURCE / path).read_bytes())
             scripts = folder / "dev-team/scripts"
@@ -91,6 +92,53 @@ class ReleaseTests(unittest.TestCase):
         self.run_installer("both", "--uninstall")
         for folder in (self.codex, self.claude):
             self.assertEqual(list(folder.iterdir()), [])
+
+    def test_dashboard_upgrade_and_uninstall_preserve_project_files(self):
+        legacy_bundle = install.bundle()
+        for name in ("references/progress.md", "scripts/progress.py", "scripts/progress_state.py"):
+            del legacy_bundle[f"dev-team/{name}"]
+        with patch.object(install, "bundle", return_value=legacy_bundle):
+            install.manage([self.codex, self.claude], "install")
+
+        snapshot = {
+            "version": 1,
+            "project": "Build a guide",
+            "updated_at": "2026-12-13T10:00:00+00:00",
+            "next_action": "Review the opening section",
+            "tasks": [],
+        }
+        records = {
+            ".dev-team/progress.json": json.dumps(snapshot).encode(),
+            ".dev-team/teams": b'{"docs":{"writer":"developer"}}',
+            ".dev-team/models": b'{"roles":{"tester":"sol"}}',
+            "DEV-TEAM-PLAN.md": b"# Approved plan\n\nUsed two worker launches.\n",
+        }
+        for name, content in records.items():
+            path = self.root / name
+            path.parent.mkdir(exist_ok=True)
+            path.write_bytes(content)
+
+        self.run_installer("codex", "--update", script=ROOT / "install.py")
+        self.run_installer("claude", "--update")
+        outputs = {}
+        for folder in (self.codex, self.claude):
+            output = self.root / f"{folder.parent.name[1:]}-dashboard.html"
+            command = [sys.executable, "-E", folder / "dev-team/scripts/progress.py"]
+            report = subprocess.run(command, cwd=self.root, check=True,
+                                    capture_output=True, text=True, timeout=10)
+            self.assertIn(snapshot["next_action"], report.stdout)
+            self.assertIn("No tasks recorded", report.stdout)
+            subprocess.run([*command, "--project", self.root, "--html", output], cwd=self.root.parent,
+                           check=True, capture_output=True, timeout=10)
+            outputs[output.name] = output.read_bytes()
+            self.assertIn(b"Build a guide", outputs[output.name])
+            self.assertFalse((folder / "dev-team/scripts/__pycache__").exists())
+        self.assertEqual(outputs["agents-dashboard.html"], outputs["claude-dashboard.html"])
+
+        self.run_installer("both", "--update")
+        self.run_installer("both", "--uninstall", script=ROOT / "install.py")
+        for name, content in {**records, **outputs}.items():
+            self.assertEqual((self.root / name).read_bytes(), content)
 
     def test_update_and_preserve_local_edits(self):
         self.run_installer("both")
@@ -137,3 +185,7 @@ class ReleaseTests(unittest.TestCase):
         for folder in (self.codex, self.claude):
             self.assertEqual({p.name for p in folder.iterdir()}, set(install.SKILLS))
         self.run_installer("both", "--uninstall")
+
+
+if __name__ == "__main__":
+    unittest.main()

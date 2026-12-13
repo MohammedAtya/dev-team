@@ -24,8 +24,11 @@ def bundle():
         "dev-team/references/model-policy.md",
         "dev-team/references/teams.md",
         "dev-team/references/limits.md",
+        "dev-team/references/progress.md",
         "dev-team/scripts/teams.py",
         "dev-team/scripts/limits.py",
+        "dev-team/scripts/progress.py",
+        "dev-team/scripts/progress_state.py",
         "dev-team/LICENSE",
     ])
     files = {}

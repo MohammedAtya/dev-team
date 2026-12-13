@@ -1,5 +1,35 @@
 # dev-team project record
 
+## v0.3.0
+
+**2026-12-13** · The developer approved the scope, acceptance checks, Medium roster and publication after verification. Implementation, integration and release verification are complete.
+
+### Approved scope
+
+- One opt-in local dashboard per project. The Python 3.9+ command displays text or generates standalone HTML on demand. Both views show the recorded tasks, owners, states, blockers, dependencies, timestamps and next actions.
+- The planner maintains `.dev-team/progress.json` as the single source of task state and updates it at handoffs, pauses, resume and receipt of evidence. The Markdown record holds approvals, decisions and v0.2 accounting. Teams using only Markdown can continue that workflow or opt in manually. The [snapshot contract](.agents/skills/dev-team/references/progress.md) documents version 1 and the evidence and blocker fields.
+- Optional remaining hours measure unfinished effort. Both views account for missing estimates and blocked work, and label a partial subtotal when estimates are missing.
+- GitHub Issues and pull request integration remain on the v0.4.0 roadmap. Persistent project knowledge remains on the v0.5.0 roadmap.
+
+### Medium roster and ownership
+
+The Codex lead switched to `gpt-6.3-astra` for delivery. Host `turn_context` records matched the lead session and confirmed `gpt-6.2-sol` for all four workers. The approval used same-host independent testing and lead review, with no separate model minimum, cross-host judging or run caps.
+
+| Owner | Deliverable and evidence |
+| --- | --- |
+| Planner and recorder | Recorded decisions, handoffs and evidence in `DEV-TEAM-PLAN.md` and tracked tasks in the disposable release snapshot. |
+| State and workflow developer | Implemented validation in `scripts/progress_state.py` and documented the workflow in `SKILL.md` and `references/progress.md` under the dev-team skill. Saved `tests/test_progress_state.py`. |
+| Dashboard developer and integrator | Implemented rendering in the skill's `scripts/progress.py`, integrated both tracks, updated `install.py` and README, and saved rendering and package checks in `tests/test_progress.py` and `tests/test_release.py`. |
+| Independent tester | Exercised the installed dashboard, pause and resume, and the repaired regressions. |
+| Lead and reviewer | Reviewed the integrated checkout, rendering and verification evidence. |
+
+### Verification
+
+- Independent offline verification exercised six checkpoints from checkout and zipapp installations in Codex and Claude Code layouts. The saved fixture regression failed at baseline and again after a fresh resume. It passed 1/1 after repair, before the task was marked complete. Simulated usage retained two launches and zero retries when the launch ceiling rose to four. The disposable release snapshot also retained its own illustrative accounting through the actual team handoffs.
+- The installed dashboard handled Markdown-only projects, missing and invalid state, blocked work and mixed estimates. HTML kept project text inert, and failure paths preserved existing output and project inputs. The team fixed estimate underflow and precision, Unicode separators and a mobile badge layout issue. Desktop and phone previews passed, along with 36 focused QA retest commands and 20 failure-path checks.
+- All 42 tests passed on Python 3.9.23 and 3.12.3, including 13 state, 8 renderer and 6 release tests. Existing replays passed 373 fixture tests and 59 independent checks. Upgrading from v0.2.0 passed on both layouts, uninstall coverage preserved project data, and two zipapp builds were identical.
+- Live Codex and Claude Code each rendered identical HTML from equivalent paused snapshots on a status-only request with zero worker launches. Fresh sessions then resumed the fixtures, passed the two saved regressions, and dispatched one planner per host to record the results. Both ended with two of two tasks done, two of two launches used including the prior fixture attempt, zero retries and unchanged implementation and tests. Claude Code reran its test command from the project directory after the first invocation ran from the wrong directory.
+
 ## v0.2.0
 
 **2026-12-13** · The developer approved the scope, Medium roster and acceptance checks below, then confirmed the switch to Sol for the live trials. Both tracks are integrated. Offline checks and both live trials are complete. The developer approved publication of v0.2.0.

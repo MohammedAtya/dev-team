@@ -6,7 +6,7 @@ Plan, build, test, and review a change with a team of agents in **Codex or Claud
 
 ## Quick start
 
-1. Download [dev-team.pyz](https://github.com/MohammedAtya/dev-team/releases/download/v0.2.0/dev-team.pyz) from the [v0.2.0 release](https://github.com/MohammedAtya/dev-team/releases/tag/v0.2.0). You need Python 3.9+ for installation and a host session with agent delegation enabled.
+1. Download [dev-team.pyz](https://github.com/MohammedAtya/dev-team/releases/download/v0.3.0/dev-team.pyz) from the [v0.3.0 release](https://github.com/MohammedAtya/dev-team/releases/tag/v0.3.0). You need Python 3.9+ for installation and a host session with agent delegation enabled.
 2. From the download directory, install the six skills for both hosts. Replace `both` with `codex` or `claude` for just one.
 
    ```sh
@@ -87,6 +87,21 @@ For standing preferences, use a JSON object in `~/.dev-team/models` or the proje
 When a reviewer is unavailable, the lead first tries a fresh reviewer meeting your minimum on the same host. You can opt into a read-only reviewer on the other host. A safety stop or refusal with an unclear cause ends the attempt.
 
 To resume the whole project in another session or host, open the same checkout and invoke `dev-team` with “resume the approved plan.” The planner keeps decisions, task status and evidence in the project record, normally `DEV-TEAM-PLAN.md`. The default handoff is local. Include a pull request in your request if you want one. See the [release record](docs/release-record.md) for the workflows exercised in this repository.
+
+### View project progress
+
+Ask your team to enable the dashboard for a project, or record the current approved tasks in `.dev-team/progress.json` with the [snapshot guide](.agents/skills/dev-team/references/progress.md). The planner updates the snapshot after handoffs, pauses, resume checks and test results. Approvals, detailed evidence and run-limit accounting stay in `DEV-TEAM-PLAN.md`. A project can keep using its Markdown record without enabling the dashboard.
+
+Run from the checkout with Python 3.9+. Omit `--project` when the working directory is the project.
+
+```sh
+python3 -B .agents/skills/dev-team/scripts/progress.py --project /path/to/project
+python3 -B .agents/skills/dev-team/scripts/progress.py --project /path/to/project --html dashboard.html
+```
+
+With a personal installation, use the same commands with `~/.agents/skills/dev-team/scripts/progress.py` for Codex or `~/.claude/skills/dev-team/scripts/progress.py` for Claude Code. For a project installation, use the corresponding path under the project root.
+
+Open the generated file in a browser. A relative output path uses your working directory. Use a new file path or rerun with a previous dashboard path to refresh it. The dashboard runs offline and shows the recorded update time and next actions. If some unfinished tasks lack effort estimates, any hours shown are a partial subtotal. The report shows the missing estimates and the blocked share.
 
 ## Install, update, or remove
 

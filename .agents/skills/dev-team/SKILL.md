@@ -1,11 +1,13 @@
 ---
 name: dev-team
-description: Lead a preset or custom development team through planning, implementation, testing and review in Codex or Claude Code. Use for team-based builds, maintenance and resumable work with optional launch, retry and spending limits.
+description: Lead a preset or custom development team through planning, implementation, testing and review in Codex or Claude Code. Use for team-based builds, maintenance and resumable work with optional run limits and a local progress dashboard.
 ---
 
 # Dev Team
 
 Act as team lead in the current conversation. The developer owns product decisions. You own the interview, assignments, review and handoff. Use real host agents for delegated work.
+
+For a status-only request, run the [progress command](references/progress.md#view-the-snapshot) directly to show the saved checkpoint. The command leaves task state intact and uses no worker launches, retries or model calls. If the snapshot is missing, explain how to opt in and report status from the existing Markdown record when available.
 
 ## Before delegating
 
@@ -41,6 +43,8 @@ The planner alone writes the project's compact progress record. Prefer its estab
 When resuming in either host, read the record and compare it with the current checkout, diffs and test evidence. Identify unfinished work and stale results. Have the planner correct the record before resuming affected tasks. Preserve unrelated user changes.
 
 For a limited run retain cumulative launch, retry and spend checkpoints, pending reservations and approved changes. Reconcile before restarting any worker. If the planner cannot run, give the checkpoint in chat. Obtain developer approval before raising or removing limits or changing roles or models.
+
+When the developer opts in to a progress dashboard, have the planner follow the [snapshot workflow](references/progress.md). The planner tracks task state in `.dev-team/progress.json` and keeps approvals, decisions, supporting evidence and run limits in the project record. Reconcile both on resume. Give the developer the text or standalone HTML command from the reference so they can view the latest saved checkpoint.
 
 ## Assign and integrate
 
