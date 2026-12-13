@@ -10,7 +10,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def build(output):
     sources = {"__main__.py": ROOT / "install.py", "LICENSE": ROOT / "LICENSE"}
-    for source in sorted((ROOT / ".agents/skills").rglob("*.md")):
+    skills = ROOT / ".agents/skills"
+    for source in sorted([*skills.rglob("*.md"), *skills.glob("dev-team/scripts/*.py")]):
         sources[source.relative_to(ROOT).as_posix()] = source
     with ZipFile(output, "w") as archive:
         for name, source in sources.items():

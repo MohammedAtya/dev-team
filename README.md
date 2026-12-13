@@ -6,7 +6,7 @@ Plan, build, test, and review a change with a team of agents in **Codex or Claud
 
 ## Quick start
 
-1. Download [dev-team.pyz](https://github.com/MohammedAtya/dev-team/releases/download/v0.1.0-beta.1/dev-team.pyz) from the [beta release](https://github.com/MohammedAtya/dev-team/releases/tag/v0.1.0-beta.1). You need Python 3.9+ for installation and a host session with agent delegation enabled.
+1. Download [dev-team.pyz](https://github.com/MohammedAtya/dev-team/releases/download/v0.2.0/dev-team.pyz) from the [v0.2.0 release](https://github.com/MohammedAtya/dev-team/releases/tag/v0.2.0). You need Python 3.9+ for installation and a host session with agent delegation enabled.
 2. From the download directory, install the six skills for both hosts. Replace `both` with `codex` or `claude` for just one.
 
    ```sh
@@ -25,7 +25,7 @@ Plan, build, test, and review a change with a team of agents in **Codex or Claud
    /maintenance-team Fix the crash when I try to delete a note with a very long ID.
    ```
 
-If you cloned the repository, `python3 install.py both` runs the same installer from source. To try the skills inside this repository, open the checkout directly. The Claude Code entries here use relative symlinks to the Codex skills.
+To upgrade an existing managed installation, download the new installer and add `--update`. If you cloned the repository, run `python3 install.py both` from the checkout. You can also open this checkout directly to try the skills. The Claude Code entries here use relative symlinks to the Codex skills.
 
 ## See a team at work
 
@@ -55,6 +55,22 @@ Every count includes the lead. Size commands select a starting roster. The lead 
 | Large | 7 | Medium team plus a designer and a code reviewer | `$large-dev-team` | `/large-dev-team` |
 | Full | 9 | Large team plus a security reviewer and an integration engineer | `$full-dev-team` | `/full-dev-team` |
 | Maintenance | 3 | Lead who tests and reviews, planner, developer | `$maintenance-team` | `/maintenance-team` |
+
+### Save a team and set limits
+
+Save a JSON object in `~/.dev-team/teams` for personal use or `.dev-team/teams` in a project. A project team replaces a personal team of the same name. Each entry maps specialist names to roles. The lead and planner join automatically.
+
+```json
+{"docs": {"writer": "developer"}}
+```
+
+```text
+$dev-team Use my docs team for the CLI guide. Add a tester this run. Allow 4 worker launches and no retries.
+```
+
+In Claude Code, start with `/dev-team`. This request plans three worker launches for the planner, writer and tester. The fourth slot remains available for a new assignment. A failed start still counts. A retry needs both a launch slot and a retry slot. The temporary tester leaves your saved team unchanged.
+
+Limits are optional. When work exceeds one, the lead pauses and proposes a cheaper team or smaller scope for your approval. Resume keeps the approved roster and cumulative usage. You can also request an estimated USD threshold. The lead pauses if the host lacks sufficient cost evidence or the estimate reaches the threshold. Work already in progress can overshoot. A guaranteed cap requires host enforcement. See [named teams](.agents/skills/dev-team/references/teams.md) and [run limits](.agents/skills/dev-team/references/limits.md) for the Python 3.9+ helpers and counting rules.
 
 ### Time and usage
 
@@ -96,7 +112,7 @@ Use the same host selection and project path for updates and removal. Keep the i
 GitHub Actions checks all six entries, local links, installation, rollback, and saved trial projects. Run the same checks locally with Python 3.12 and Git. The replays use local fixtures and loopback HTTP. They consume no model credits.
 
 ```sh
-python3 -m unittest discover -s tests -p 'test_release.py' -v
+python3 -m unittest discover -s tests -p 'test_*.py' -v
 python3 tests/maintenance/replay.py
 python3 tests/medium/replay.py
 python3 tests/replay_builds.py

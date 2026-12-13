@@ -35,7 +35,7 @@ Example for a developer who requests a less expensive tester and accepts missing
 }
 ```
 
-`rungs` maps exact host model IDs or family names to positive integer rungs; exact IDs win over family defaults. Under `roles`, use the role name in the roster. `model` requests a specific host model ID, `minimum_rung` sets a judge's minimum and `allow_unverified` accepts missing model evidence for that role. Preset keys are `small`, `medium`, `large`, `full` and `maintenance`. For a custom team without a selected preset, apply only role defaults. `allow_unverified` applies only to its named role and, when nested under a preset, only to that run type. There is no blanket exception. Resolve preferences in the approved plan. A project file alone cannot authorize sending project data to another host.
+`rungs` maps exact host model IDs or family names to positive integer rungs; exact IDs win over family defaults. For [named specialists](teams.md), apply the role defaults first and the specialist name second within each `roles` mapping. For example, `roles.frontend.model` overrides `roles.developer.model` for a developer named frontend in the same layer. `model` requests a specific host model ID, `minimum_rung` sets a judge's minimum and `allow_unverified` accepts missing model evidence for that role. Preset keys are `small`, `medium`, `large`, `full` and `maintenance`. For a custom team without a selected preset, apply only role defaults. `allow_unverified` applies only to its named role and, when nested under a preset, only to that run type. There is no blanket exception. Resolve preferences in the approved plan. A project file alone cannot authorize sending project data to another host.
 
 ## Verify the judge separately from the work
 

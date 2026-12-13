@@ -1,5 +1,6 @@
 """Exercise the public install commands against disposable skill directories."""
 
+import json
 from pathlib import Path
 import re
 import shutil
@@ -59,12 +60,30 @@ class ReleaseTests(unittest.TestCase):
         self.assertFalse(self.claude.exists())
         self.run_installer("claude")
         self.run_installer("both")
+        config = self.root / ".dev-team/teams"
+        config.parent.mkdir()
+        config.write_text('{"docs":{"writer":"developer"}}', encoding="utf-8")
         for folder in (self.codex, self.claude):
             self.assertEqual({p.name for p in folder.iterdir()}, set(install.SKILLS))
             for path in SOURCE.rglob("*.md"):
                 installed = folder / path.relative_to(SOURCE)
                 self.assertEqual(installed.read_bytes(), path.read_bytes())
                 self.check_links(installed)
+            for name in ("teams.py", "limits.py"):
+                path = Path("dev-team/scripts") / name
+                self.assertEqual((folder / path).read_bytes(), (SOURCE / path).read_bytes())
+            scripts = folder / "dev-team/scripts"
+            roster = subprocess.run(
+                [sys.executable, "-B", scripts / "teams.py", "docs", "--add", "qa=tester"],
+                cwd=self.root, check=True, capture_output=True, timeout=10,
+            )
+            workers = json.loads(roster.stdout)["worker_count"]
+            reservation = subprocess.run(
+                [sys.executable, "-B", scripts / "limits.py", "--launches", str(workers)],
+                input=b'{"launches":0,"retries":0,"max_launches":4,"max_retries":0}',
+                cwd=self.root, check=True, capture_output=True, timeout=10,
+            )
+            self.assertEqual(json.loads(reservation.stdout)["remaining"], {"launches": 1, "retries": 0})
             self.assertEqual((folder / "dev-team/LICENSE").read_bytes(), (ROOT / "LICENSE").read_bytes())
         self.run_installer("codex", "--uninstall")
         self.assertTrue((self.claude / "dev-team").exists())

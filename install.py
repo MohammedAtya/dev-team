@@ -20,8 +20,14 @@ MARKER = ".dev-team.sha256"
 def bundle():
     root = Path(__file__).resolve().parent
     paths = [f"{name}/SKILL.md" for name in SKILLS]
-    paths.append("dev-team/references/model-policy.md")
-    paths.append("dev-team/LICENSE")
+    paths.extend([
+        "dev-team/references/model-policy.md",
+        "dev-team/references/teams.md",
+        "dev-team/references/limits.md",
+        "dev-team/scripts/teams.py",
+        "dev-team/scripts/limits.py",
+        "dev-team/LICENSE",
+    ])
     files = {}
     with ExitStack() as stack:
         if root.is_file():  # __file__ is archive.pyz/__main__.py inside a zipapp.
