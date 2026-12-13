@@ -7,7 +7,7 @@ Please report security problems privately, not in a public issue.
 1. Open the repository's **Security** tab.
 2. Choose **Report a vulnerability** and describe the problem, the affected skill or file, and how to reproduce it.
 
-Only the maintainer can see the report. You'll get a reply in the report thread, and fixes are coordinated there before anything is disclosed publicly.
+Use the private report thread to coordinate a fix with the maintainers. Omit credentials and redact personal or customer data from any examples.
 
 ## Scope
 

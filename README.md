@@ -2,11 +2,50 @@
 
 # dev-team
 
-Run a development team from Codex or Claude Code. Describe an idea, agree on a plan with the lead, and get working changes in your local checkout with a review and the results of the team's checks. Use it for a new project, a feature in an existing repository, or follow-up maintenance.
+Plan, build, test, and review a change with a team of agents in **Codex or Claude Code**. Pick a team or let the lead recommend one. You approve a single plan that names the roles, models, and acceptance criteria. The team hands back local changes and the evidence behind its review.
+
+## Quick start
+
+1. Download [dev-team.pyz](https://github.com/MohammedAtya/dev-team/releases/download/v0.1.0-beta.1/dev-team.pyz) from the [beta release](https://github.com/MohammedAtya/dev-team/releases/tag/v0.1.0-beta.1). You need Python 3.9+ for installation and a host session with agent delegation enabled.
+2. From the download directory, install the six skills for both hosts. Replace `both` with `codex` or `claude` for just one.
+
+   ```sh
+   python3 dev-team.pyz both
+   ```
+
+3. Open a fresh session in your project and send one of these prompts.
+
+   **Codex**
+   ```text
+   $dev-team Add search to my notes CLI. Search should ignore case and preserve note IDs.
+   ```
+
+   **Claude Code**
+   ```text
+   /maintenance-team Fix the crash when I try to delete a note with a very long ID.
+   ```
+
+If you cloned the repository, `python3 install.py both` runs the same installer from source. To try the skills inside this repository, open the checkout directly. The Claude Code entries here use relative symlinks to the Codex skills.
+
+## See a team at work
+
+A sample session based on the [Small team trial](tests/small/team-record.md) shows what you decide and what the team handles.
+
+> **You** — `/small-dev-team Add search and delete to my notes app.`
+>
+> **Lead** — Search will ignore case. If someone deletes a note, should the remaining IDs stay the same?
+>
+> **You** — Yes. Keep the IDs stable.
+>
+> **Lead** — The planner will track the decisions. One developer will add both commands and save regression tests. I'll check the CLI and review the changes. Do you approve the plan?
+>
+> **You** — Approved.
+>
+> **Lead** — I found a crash when deleting a 5,000-digit ID. The developer fixed it and saved a regression test. All 14 tests passed. The changes are ready for your review.
 
 ## Choose a team
 
-Every count includes the lead. Use `dev-team` to get a recommendation, `maintenance-team` for a focused change, or a size shortcut to select a preset. The plan names each role, its model and what it contributes. You approve the roster and the work together.
+Every count includes the lead. Size commands select a starting roster. The lead asks before changing it.
 
 | Team | Default agents | Roles | Codex | Claude Code |
 | --- | ---: | --- | --- | --- |
@@ -17,13 +56,11 @@ Every count includes the lead. Use `dev-team` to get a recommendation, `maintena
 | Full | 9 | Large team plus a security reviewer and an integration engineer | `$full-dev-team` | `/full-dev-team` |
 | Maintenance | 3 | Lead who tests and reviews, planner, developer | `$maintenance-team` | `/maintenance-team` |
 
-For example, type `$medium-dev-team Build a booking app for two meeting rooms` in Codex. For an existing app in Claude Code, try `/maintenance-team Fix cancelled bookings that still appear on the calendar`. Maintenance works with projects built by any team.
+### Time and usage
 
-## From plan to handoff
+Each worker uses your host account. Larger teams can spend more tokens on coordination and review, and dependent tasks may wait for other agents. Pick Small or Maintenance if one developer can deliver the change. Medium adds independent testing and a second developer. Choose Large or Full when design, integration, or security needs a dedicated owner. The [trial record](docs/release-record.md) includes examples of measured usage. Actual cost varies by model, host, and task.
 
-The lead inspects the checkout and discusses the scope with you. The planner drafts acceptance criteria, the roster and any review requirements. After your approval the team builds, integrates, checks the user flow, and repairs findings. Small and Maintenance assign final testing to the lead. Medium and larger teams use a separate tester. The host needs to support agent delegation. Team members can take turns as slots become available.
-
-Maintenance normally uses three agents. A display change to a booking can stay with the usual team. A change to who may cancel that booking needs independent review. For authentication, permissions, payments, personal data, migrations or a large change, the plan identifies a fresh reviewer. Risky Maintenance proposes a fourth agent for your approval. A newly discovered need to change the roster comes back to you.
+A permission change, payment flow, migration, authentication change, personal data, or a large diff calls for independent review. For example, a three-person Maintenance team will propose a fourth reviewer for a change to who can cancel a booking. You can adjust the roster and model choices before approving it.
 
 ### Reviewer models and evidence
 
@@ -35,35 +72,34 @@ When a reviewer is unavailable, the lead first tries a fresh reviewer meeting yo
 
 To resume the whole project in another session or host, open the same checkout and invoke `dev-team` with “resume the approved plan.” The planner keeps decisions, task status and evidence in the project record, normally `DEV-TEAM-PLAN.md`. The default handoff is local. Include a pull request in your request if you want one. See the [release record](docs/release-record.md) for the workflows exercised in this repository.
 
-## Installation
+## Install, update, or remove
 
-In this repository, Codex discovers the skill folders in `.agents/skills/`. Claude Code uses the matching entries in `.claude/skills/`, which link to the same files. Open the host in the repository and choose the command for your team. [Codex skill discovery](https://learn.chatgpt.com/docs/build-skills#where-codex-loads-local-skills) · [Claude Code skill discovery](https://code.claude.com/docs/en/skills#choose-where-skills-load)
+The installer uses the bundled files and Python’s standard library. Run it from the directory containing your download. On Windows, use `py -3` in place of `python3`.
 
-For another checkout or a personal install, copy the six directories from this repository's `.agents/skills/` into the skills directory for your host. Keep the directories together so the five team entries can load the shared workflow.
+| Goal | Command |
+| --- | --- |
+| Install for your Codex account | `python3 dev-team.pyz codex` |
+| Install for your Claude Code account | `python3 dev-team.pyz claude` |
+| Install in one existing project | `python3 dev-team.pyz both --project /path/to/project` |
+| Update from a newly downloaded release | `python3 dev-team.pyz both --update` |
+| Uninstall | `python3 dev-team.pyz both --uninstall` |
 
-| Scope | Codex destination | Claude Code destination |
+Use the same host selection and project path for updates and removal. Keep the installer or download it again. It checks for conflicting skills and local edits before replacing files. If you previously copied skills by hand, move those copies aside before installing. Keep personal model preferences in the configuration file so updates can replace the skill instructions.
+
+| Host | Personal skills | Project skills |
 | --- | --- | --- |
-| One project | `.agents/skills/` under the target project root | `.claude/skills/` under the target project root |
-| All your projects | `~/.agents/skills/` | `~/.claude/skills/` |
+| [Codex](https://learn.chatgpt.com/docs/build-skills#where-codex-loads-local-skills) | `~/.agents/skills/` | `.agents/skills/` |
+| [Claude Code](https://code.claude.com/docs/en/skills#choose-where-skills-load) | `~/.claude/skills/` | `.claude/skills/` |
 
-For example, run this from the root of this repository to install for your personal Codex sessions. Set `destination` to the Claude Code directory for a Claude install. The check protects any skills you already have with the same names.
+## Verification and feedback
+
+GitHub Actions checks all six entries, local links, installation, rollback, and saved trial projects. Run the same checks locally with Python 3.12 and Git. The replays use local fixtures and loopback HTTP. They consume no model credits.
 
 ```sh
-(
-  set -eu
-  destination="$HOME/.agents/skills"
-  set -- dev-team small-dev-team medium-dev-team large-dev-team full-dev-team maintenance-team
-  mkdir -p "$destination"
-  for name do
-    if [ -e "$destination/$name" ] || [ -L "$destination/$name" ]; then
-      echo "Skill already exists at $destination/$name" >&2
-      exit 1
-    fi
-  done
-  for name do
-    cp -R ".agents/skills/$name" "$destination/$name"
-  done
-)
+python3 -m unittest discover -s tests -p 'test_release.py' -v
+python3 tests/maintenance/replay.py
+python3 tests/medium/replay.py
+python3 tests/replay_builds.py
 ```
 
-Open a new session in your target project and select the team by name. Codex also provides a `/skills` picker. [Codex invocation](https://learn.chatgpt.com/docs/build-skills#how-chatgpt-and-codex-use-skills) · [Claude Code invocation](https://code.claude.com/docs/en/skills)
+[Report a bug](https://github.com/MohammedAtya/dev-team/issues) · [Report a security concern privately](SECURITY.md) · [MIT license](LICENSE)

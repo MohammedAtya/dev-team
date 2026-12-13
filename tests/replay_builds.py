@@ -3,6 +3,7 @@
 For each preset, copy the delivered project to a temporary directory, run the team's own
 test suite, then run independent checks the team did not write. Standard library only.
 """
+import atexit
 import datetime
 import http.client
 import json
@@ -27,6 +28,7 @@ def check(name, condition):
 
 def copy(preset):
     work = Path(tempfile.mkdtemp(prefix=f"dev-team-{preset}-"))
+    atexit.register(shutil.rmtree, work)
     shutil.copytree(HERE / preset / "delivered", work, dirs_exist_ok=True)
     return work
 
@@ -35,7 +37,10 @@ def team_suite(preset, work, args):
     result = subprocess.run([sys.executable, "-B", "-m", "unittest", *args],
                             cwd=work, capture_output=True, text=True)
     ran = re.search(r"Ran (\d+) tests?", result.stderr)
-    check(f"{preset}: team suite ({ran.group(1) if ran else '?'} tests)", result.returncode == 0)
+    passed = result.returncode == 0 and ran is not None and int(ran.group(1)) > 0
+    if not passed:
+        print(result.stdout, result.stderr, file=sys.stderr)
+    check(f"{preset}: team suite ({ran.group(1) if ran else '?'} tests)", passed)
 
 
 def start(work, port, *extra):
@@ -64,6 +69,7 @@ def small():
     work = copy("small")
     team_suite("small", work, ["-q"])
     store = Path(tempfile.mkdtemp())
+    atexit.register(shutil.rmtree, store)
 
     def cli(*args):
         p = subprocess.run([sys.executable, "-B", str(work / "notes.py"), *args],
@@ -110,7 +116,7 @@ def large():
         for t in threads:
             t.join()
         winners = [loc for loc in results if "msg=booked" in loc]
-        check("large: 30 simultaneous bookings, separate process, exactly one wins", len(winners) == 1)
+        check("large: 30 simultaneous bookings, separate process, exactly one wins", len(results) == 30 and len(winners) == 1)
     finally:
         proc.terminate()
         proc.wait()

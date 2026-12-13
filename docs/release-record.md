@@ -38,7 +38,7 @@ These observations came from Claude Code 2.1.345 and codex-cli 0.176.0 during de
 
 ## Roster and reviewer policy revision
 
-All six entries passed skill validation. Both Codex and Claude Code discovered all six. Commit `3350899` preserves the original Maintenance fixture, both repairs, their test suites and the [replay instructions](../tests/maintenance/README.md).
+All six entries passed skill validation. Both Codex and Claude Code discovered all six. Commit `3c174dc` preserves the original Maintenance fixture, both repairs, their test suites and the [replay instructions](../tests/maintenance/README.md).
 
 Codex adjudicated ten simulated reviewer and tester cases using the installed skills: same-host-first recovery, exhausted same-host attempts with cross-host judging disabled or enabled, a reported model below the approved minimum, ambiguous model attribution, a safety stop, a switch that still meets the minimum, `allow_unverified` precedence, an approved run exception, and an alternate host that can enforce read-only inspection only. All ten outcomes match the policy. Host results were simulated. See the [cases and answers](../tests/reviewer-routing/README.md).
 

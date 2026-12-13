@@ -1,0 +1,120 @@
+"""Exercise the public install commands against disposable skill directories."""
+
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import install
+from scripts.build_release import build
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SOURCE = ROOT / ".agents/skills"
+
+
+class ReleaseTests(unittest.TestCase):
+    def setUp(self):
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        self.root = Path(work.name)
+        self.package = self.root / "dev-team.pyz"
+        build(self.package)
+        self.codex = self.root / ".agents/skills"
+        self.claude = self.root / ".claude/skills"
+
+    def run_installer(self, *args, script=None, success=True):
+        result = subprocess.run(
+            [sys.executable, script or self.package, *args, "--project", self.root],
+            cwd=self.root, text=True, capture_output=True, timeout=15,
+        )
+        self.assertEqual(result.returncode == 0, success, result.stderr)
+        return result
+
+    def check_links(self, path):
+        text = path.read_text(encoding="utf-8")
+        for link in re.findall(r"\]\(([^)]+)\)", text):
+            if "://" not in link:
+                target = path.parent / link.split("#")[0]
+                self.assertTrue(target.exists(), f"Broken link in {path}: {link}")
+
+    def test_skill_metadata_and_links(self):
+        self.assertEqual({p.name for p in SOURCE.iterdir()}, set(install.SKILLS))
+        for name in install.SKILLS:
+            self.assertRegex(name, r"^[a-z0-9]+(-[a-z0-9]+)*$")
+            self.assertLessEqual(len(name), 64)
+            folder = SOURCE / name
+            self.assertEqual((ROOT / ".claude/skills" / name).resolve(), folder)
+            text = (folder / "SKILL.md").read_text(encoding="utf-8")
+            self.assertRegex(text, rf"^---\nname: {name}\ndescription: [^\n]{{1,1024}}\n---\n\s*\S")
+        for path in [*SOURCE.rglob("*.md"), *ROOT.glob("*.md"), *ROOT.glob("docs/*.md")]:
+            self.check_links(path)
+
+    def test_package_and_checkout_install_the_same_files(self):
+        self.run_installer("codex", script=ROOT / "install.py")
+        self.assertFalse(self.claude.exists())
+        self.run_installer("claude")
+        self.run_installer("both")
+        for folder in (self.codex, self.claude):
+            self.assertEqual({p.name for p in folder.iterdir()}, set(install.SKILLS))
+            for path in SOURCE.rglob("*.md"):
+                installed = folder / path.relative_to(SOURCE)
+                self.assertEqual(installed.read_bytes(), path.read_bytes())
+                self.check_links(installed)
+            self.assertEqual((folder / "dev-team/LICENSE").read_bytes(), (ROOT / "LICENSE").read_bytes())
+        self.run_installer("codex", "--uninstall")
+        self.assertTrue((self.claude / "dev-team").exists())
+        self.run_installer("both", "--uninstall")
+        self.run_installer("both", "--uninstall")
+        for folder in (self.codex, self.claude):
+            self.assertEqual(list(folder.iterdir()), [])
+
+    def test_update_and_preserve_local_edits(self):
+        self.run_installer("both")
+        updated = self.root / "new release"
+        shutil.copytree(SOURCE, updated / ".agents/skills")
+        for file in ("install.py", "LICENSE"):
+            shutil.copy(ROOT / file, updated)
+        path = Path("dev-team/SKILL.md")
+        new = updated / ".agents/skills" / path
+        new.write_text(new.read_text() + "\nUpdated.\n")
+        self.run_installer("both", script=updated / "install.py", success=False)
+        self.run_installer("both", "--update", script=updated / "install.py")
+        for folder in (self.codex, self.claude):
+            self.assertEqual((folder / path).read_bytes(), new.read_bytes())
+        extra = self.claude / "maintenance-team/local.md"
+        extra.write_text("local edit")
+        for operation in ("--update", "--uninstall"):
+            self.run_installer("both", operation, success=False)
+            self.assertEqual(extra.read_text(), "local edit")
+            self.assertEqual((self.codex / path).read_bytes(), new.read_bytes())
+
+    def test_unmanaged_conflict_and_dangling_symlink(self):
+        conflict = self.claude / "full-dev-team"
+        conflict.mkdir(parents=True)
+        self.run_installer("both", success=False)
+        self.assertFalse((self.codex / "dev-team").exists())
+        conflict.rmdir()
+        conflict.symlink_to(self.root / "missing")
+        self.run_installer("both", success=False)
+        self.assertTrue(conflict.is_symlink())
+        self.assertFalse((self.codex / "dev-team").exists())
+
+    def test_rollback_on_mid_operation_failure(self):
+        self.run_installer("both")
+        rename = Path.rename
+
+        def fail_once(path, target):
+            if path == self.claude / "medium-dev-team":
+                raise OSError("injected interruption")
+            return rename(path, target)
+
+        with patch.object(Path, "rename", fail_once), self.assertRaisesRegex(OSError, "injected"):
+            install.manage([self.codex, self.claude], "uninstall")
+        for folder in (self.codex, self.claude):
+            self.assertEqual({p.name for p in folder.iterdir()}, set(install.SKILLS))
+        self.run_installer("both", "--uninstall")
