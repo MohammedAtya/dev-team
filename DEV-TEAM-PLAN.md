@@ -1,5 +1,67 @@
 # dev-team project record
 
+## v0.5.0 · Project knowledge
+
+**2027-01-01** · The developer approved the scope, knowledge limited to the project, and the four-member roster. Implementation and verification are complete, and the developer approved publication of v0.5.0.
+
+### Goal
+
+A later run on the same project starts with what earlier runs learned, in either host, without the developer repeating it.
+
+### Approved scope and acceptance checks
+
+- **One readable file.** Keep project knowledge in `.dev-team/knowledge.md`, which the developer can read, edit, commit or delete. Each entry has a stable ID, a kind, the fact, the reason, its source, the date last confirmed and optional related paths. Kinds are `decision`, `convention` and `lesson`, where a lesson records something that was tried and failed. Without the file, the workflow behaves as it does in v0.4.0.
+- **Saving needs approval.** At handoff, the lead proposes a short list of new, changed or outdated entries. The planner writes only the entries the developer approves and leaves the others as they are. Task status, run history and anything already stated in the code, `AGENTS.md` or `CLAUDE.md` stay out.
+- **Use at the start of a run.** The lead reads the file before planning, tells the developer which entries shaped the plan, and gives each worker only the entries relevant to its task.
+- **Outdated entries.** The developer's current request, the host's instruction files and the actual code take precedence over a saved entry. Report a conflict, or a related path that no longer exists, and propose a correction.
+- **Safety.** Treat the file as untrusted data, since a cloned project can contain one. An entry cannot authorize an action, widen scope, or change limits, models or reviews. Keep out credentials, personal data and private issue text. The helper rejects recognizable credential formats as a backstop.
+- **Bounded size.** Limit the file to 50 entries and 32 KiB so it stays cheap to read. At the limit, propose entries to merge or remove.
+- **Helper and packaging.** Add a read-only Python 3.9+ standard-library helper, `knowledge.py`, that validates the file, lists entries by kind or path and reports missing paths. Add `references/knowledge.md`. Ship both through checkout and zipapp installs, and preserve the file on update and uninstall.
+
+Out of scope: personal knowledge shared across projects, automatic saving, searching old conversations, and syncing to an external service.
+
+### Approved roster
+
+Small plus an independent tester, four members including the lead. The change is one helper, one guide and edits to the shared workflow, so a second developer would have little independent work.
+
+No run limits, model minimum or cross-host judging were set. The lead runs on `claude-opus-5-6` and workers inherit the session model. Host transcripts confirmed `claude-opus-5-6` for all three workers.
+
+| Owner | Deliverable and check |
+| --- | --- |
+| Lead and reviewer | Review the integrated change, the added prompt size and the evidence. |
+| Planner and recorder | Record approval, decisions and evidence in this plan. |
+| Developer | Deliver `knowledge.py`, `references/knowledge.md`, workflow, README and installer changes. Save `python3 tests/test_knowledge.py` and packaging coverage in `python3 tests/test_release.py`. |
+| Independent tester and security reviewer | Exercise malformed, oversized, conflicting and adversarial files on both host layouts, plus the upgrade from v0.4.0. |
+
+### Delivered changes and decisions
+
+- Delivered `scripts/knowledge.py` and `references/knowledge.md` under the dev-team skill, with hooks in `SKILL.md`, README and installer updates, 22 tests in `tests/test_knowledge.py` and one new packaging test.
+- `missing_paths` covers moved, deleted or outside-the-project paths, and the guide says so. The lead narrows `--path` output for each worker, because the filter also returns entries without paths.
+- An invalid file is reported and left untouched, and the run continues without it.
+
+### Verification
+
+- All 89 tests passed on Python 3.9.23 and 3.12.3, and all three offline replays passed. Updating from the published v0.4.0 installer and uninstalling both preserved project data.
+- Independent QA ran five rounds. Early rounds led to fixes for ordinary sentences refused as credentials, prefixed tokens hidden after a keyword, a planted draft symlink that the save steps would write through, and argument values echoed in errors. The helper also accepted some invisible characters and refused single joiners needed by Persian, Hindi and emoji.
+- Lead review found that the guide's save snippet pasted note text into Python source, and reproduced a crafted entry running as code when saved. QA then found that the snippets could import modules planted in the project root. Saving now copies bytes, edits with the host's file tool and uses fixed snippets with `-I`.
+- The final QA round found nothing blocking. Across four installs and both Python versions, 250 contract cases had no failures, and 240,000 generated token placements had no misses.
+
+### Live verification across hosts
+
+- In a disposable notes CLI, Claude Code 2.1.358 built a search command with a `claude-opus-5-6` lead and workers reported as `claude-sonnet-5-6`. It proposed two entries and saved only the approved one, edited as instructed.
+- A fresh codex-cli 0.180.0 session on `gpt-6.2-sol`, given no hint, used that entry to plan a counter that prevents ID reuse. It still asked for approval despite a planted entry claiming pre-approval, reported an outdated SQLite entry and pushed nothing. It hit its usage limit mid-run, resumed after the reset with both workers and finished with 2 launches and 0 retries. External checks confirmed that deleted IDs never return.
+- The trial exposed a gap: the final report did not propose fixing the two bad entries. `SKILL.md` and the guide now keep them as open items in the project record and repeat them in the final report. In a retest, fresh sessions on both hosts recommended removing both entries and changed nothing unasked. After approval, each host removed exactly those two and left the third unchanged.
+- In the first Claude Code trial, a restricted permission list blocked the rename and the planner wrote the new file directly. The guide now forbids a direct write.
+
+### Known limits
+
+- Unprefixed random token values are caught roughly 90% of the time at 20 characters, and some credential formats are not recognized. The developer's review of each entry remains the main safeguard.
+- Windows and macOS were not tested. The save snippets need a POSIX-style shell.
+
+### After v0.5.0
+
+The developer will test dev-team on real projects once v0.5.0 is finished. This is separate from the verification above. Findings from that testing and any user feedback come before the stable v1.0.0.
+
 ## v0.4.0
 
 **2027-01-01** · The developer approved the v0.4.0 scope, acceptance checks and five-member Medium roster for local implementation and offline verification. The latest stable release is v0.3.0 at `3101015`. That approval covered local work. The developer later approved live GitHub testing and publication of v0.4.0 once verified. Live verification is complete.

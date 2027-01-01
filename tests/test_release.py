@@ -70,7 +70,7 @@ class ReleaseTests(unittest.TestCase):
                 installed = folder / path.relative_to(SOURCE)
                 self.assertEqual(installed.read_bytes(), path.read_bytes())
                 self.check_links(installed)
-            for name in ("teams.py", "limits.py", "progress.py", "progress_state.py",
+            for name in ("teams.py", "limits.py", "progress.py", "progress_state.py", "knowledge.py",
                          "github_intake.py", "github_handoff.py"):
                 path = Path("dev-team/scripts") / name
                 self.assertEqual((folder / path).read_bytes(), (SOURCE / path).read_bytes())
@@ -174,6 +174,42 @@ class ReleaseTests(unittest.TestCase):
         self.run_installer("both", "--uninstall", script=ROOT / "install.py")
         for name, content in {**records, **outputs}.items():
             self.assertEqual((self.root / name).read_bytes(), content)
+
+    def test_knowledge_upgrade_and_uninstall_in_both_layouts_and_packages(self):
+        added = ("references/knowledge.md", "scripts/knowledge.py")
+        legacy_bundle = install.bundle()
+        for name in added:
+            del legacy_bundle[f"dev-team/{name}"]
+        content = (
+            b"# Project knowledge\n\n## keep-ids\n- Kind: decision\n- Fact: Keep note IDs stable.\n"
+            b"- Why: Links use them.\n- Source: Approved by the developer.\n- Confirmed: 2027-01-01\n"
+        )
+        knowledge = self.root / ".dev-team/knowledge.md"
+        knowledge.parent.mkdir()
+        knowledge.write_bytes(content)
+
+        for installer in (ROOT / "install.py", self.package):
+            with patch.object(install, "bundle", return_value=legacy_bundle):
+                install.manage([self.codex, self.claude], "install")
+            for layout in (self.codex, self.claude):
+                self.assertFalse(any((layout / "dev-team" / name).exists() for name in added))
+            self.run_installer("both", "--update", script=installer)
+            for layout in (self.codex, self.claude):
+                with self.subTest(installer=installer.name, layout=layout):
+                    for name in added:
+                        path = Path("dev-team") / name
+                        self.assertEqual((layout / path).read_bytes(), (SOURCE / path).read_bytes())
+                    scripts = layout / "dev-team/scripts"
+                    report = subprocess.run(
+                        [sys.executable, "-E", scripts / "knowledge.py", "--kind", "decision"],
+                        cwd=self.root, check=True, capture_output=True, timeout=10,
+                    )
+                    self.assertEqual(json.loads(report.stdout)["entries"][0]["id"], "keep-ids")
+                    self.assertFalse((scripts / "__pycache__").exists())
+            self.run_installer("both", "--uninstall", script=installer)
+            self.assertFalse((self.codex / "dev-team").exists())
+            self.assertEqual(knowledge.read_bytes(), content)
+            self.assertEqual(list(knowledge.parent.iterdir()), [knowledge])
 
     def test_update_and_preserve_local_edits(self):
         self.run_installer("both")

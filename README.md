@@ -6,7 +6,7 @@ Plan, build, test, and review a change with a team of agents in **Codex or Claud
 
 ## Quick start
 
-1. Download [dev-team.pyz](https://github.com/MohammedAtya/dev-team/releases/download/v0.4.0/dev-team.pyz) from the [v0.4.0 release](https://github.com/MohammedAtya/dev-team/releases/tag/v0.4.0). You need Python 3.9+ for installation and a host session with agent delegation enabled.
+1. Download [dev-team.pyz](https://github.com/MohammedAtya/dev-team/releases/download/v0.5.0/dev-team.pyz) from the [v0.5.0 release](https://github.com/MohammedAtya/dev-team/releases/tag/v0.5.0). You need Python 3.9+ for installation and a host session with agent delegation enabled.
 2. From the download directory, install the six skills for both hosts. Replace `both` with `codex` or `claude` for just one.
 
    ```sh
@@ -106,6 +106,18 @@ python3 -B .agents/skills/dev-team/scripts/progress.py --project /path/to/projec
 With a personal installation, use the same commands with `~/.agents/skills/dev-team/scripts/progress.py` for Codex or `~/.claude/skills/dev-team/scripts/progress.py` for Claude Code. For a project installation, use the corresponding path under the project root.
 
 Open the generated file in a browser. A relative output path uses your working directory. Use a new file path or rerun with a previous dashboard path to refresh it. The dashboard runs offline and shows the recorded update time and next actions. If some unfinished tasks lack effort estimates, any hours shown are a partial subtotal. The report shows the missing estimates and the blocked share.
+
+### Remember project decisions
+
+Your team can keep lasting decisions, conventions and failed approaches in `.dev-team/knowledge.md`, so the next run in Codex or Claude Code starts with them. At handoff the lead may propose a few entries, and only the ones you approve are saved. You can also ask for one.
+
+```text
+$dev-team Add CSV export to my notes CLI. Remember for later runs that note IDs must stay stable because other tools link to them.
+```
+
+In Claude Code, start with `/dev-team`. On the next run, the lead tells you which entries shaped the plan. Your current request, instruction files and the code always take precedence over a saved entry, and the lead points out entries that look outdated. Saved entries never approve an action or change your limits, models or reviews.
+
+The file is plain Markdown that you can edit or delete. If your repository tracks it, others can read it, so keep credentials and private details out. Updating or uninstalling dev-team leaves it in place. See the [project knowledge guide](.agents/skills/dev-team/references/knowledge.md) for the format and the command that checks it.
 
 ## Install, update, or remove
 
