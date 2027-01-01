@@ -6,7 +6,7 @@ Plan, build, test, and review a change with a team of agents in **Codex or Claud
 
 ## Quick start
 
-1. Download [dev-team.pyz](https://github.com/MohammedAtya/dev-team/releases/download/v0.3.0/dev-team.pyz) from the [v0.3.0 release](https://github.com/MohammedAtya/dev-team/releases/tag/v0.3.0). You need Python 3.9+ for installation and a host session with agent delegation enabled.
+1. Download [dev-team.pyz](https://github.com/MohammedAtya/dev-team/releases/download/v0.4.0/dev-team.pyz) from the [v0.4.0 release](https://github.com/MohammedAtya/dev-team/releases/tag/v0.4.0). You need Python 3.9+ for installation and a host session with agent delegation enabled.
 2. From the download directory, install the six skills for both hosts. Replace `both` with `codex` or `claude` for just one.
 
    ```sh
@@ -86,7 +86,11 @@ For standing preferences, use a JSON object in `~/.dev-team/models` or the proje
 
 When a reviewer is unavailable, the lead first tries a fresh reviewer meeting your minimum on the same host. You can opt into a read-only reviewer on the other host. A safety stop or refusal with an unclear cause ends the attempt.
 
-To resume the whole project in another session or host, open the same checkout and invoke `dev-team` with “resume the approved plan.” The planner keeps decisions, task status and evidence in the project record, normally `DEV-TEAM-PLAN.md`. The default handoff is local. Include a pull request in your request if you want one. See the [release record](docs/release-record.md) for the workflows exercised in this repository.
+To resume the whole project in another session or host, open the same checkout and invoke `dev-team` with “resume the approved plan.” The planner keeps decisions, task status and evidence in the project record, normally `DEV-TEAM-PLAN.md`. See the [release record](docs/release-record.md) for the workflows exercised in this repository.
+
+### Work from a GitHub issue
+
+To opt in, give the team a GitHub.com issue URL or a reference such as `owner/repo#123`. The lead verifies the repository and signed-in account before using the issue, then plans from your approved task summaries. If you request a draft pull request, the lead verifies the feature branch, commit and base in the same repository. You authorize the draft and any needed branch push. On resume, the lead reconciles the saved PR and reports checks and reviews for its current head. The local handoff is always available. [Issue intake](.agents/skills/dev-team/references/github-intake.md) · [Draft handoff and resume](.agents/skills/dev-team/references/github-handoff.md)
 
 ### View project progress
 

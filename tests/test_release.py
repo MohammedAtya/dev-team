@@ -70,7 +70,8 @@ class ReleaseTests(unittest.TestCase):
                 installed = folder / path.relative_to(SOURCE)
                 self.assertEqual(installed.read_bytes(), path.read_bytes())
                 self.check_links(installed)
-            for name in ("teams.py", "limits.py", "progress.py", "progress_state.py"):
+            for name in ("teams.py", "limits.py", "progress.py", "progress_state.py",
+                         "github_intake.py", "github_handoff.py"):
                 path = Path("dev-team/scripts") / name
                 self.assertEqual((folder / path).read_bytes(), (SOURCE / path).read_bytes())
             scripts = folder / "dev-team/scripts"
@@ -92,6 +93,40 @@ class ReleaseTests(unittest.TestCase):
         self.run_installer("both", "--uninstall")
         for folder in (self.codex, self.claude):
             self.assertEqual(list(folder.iterdir()), [])
+
+    def test_installed_github_workflow_in_both_layouts_and_packages(self):
+        sha = "a" * 40
+        for installer in (ROOT / "install.py", self.package):
+            self.run_installer("both", script=installer)
+            for layout in (self.codex, self.claude):
+                with self.subTest(installer=installer.name, layout=layout):
+                    scripts = layout / "dev-team/scripts"
+                    selection = subprocess.run(
+                        [sys.executable, "-E", scripts / "github_intake.py", "parse", "Team/Repo#1"],
+                        cwd=self.root, check=True, capture_output=True, timeout=10,
+                    )
+                    issue = json.loads(selection.stdout)
+                    target = {"account": "dev", "repo": issue["repo"], "issue": issue["url"],
+                              "head": "feature", "base": "main", "commit": sha}
+                    request = {
+                        "version": 1, "target": target, "private_content": False,
+                        "history": {"state": "none", "pr": None},
+                        "approval": {"scope": target, "push": False, "create": True, "private_content": False},
+                        "observed": {
+                            "account": "dev", "repo": issue["repo"],
+                            "issue": {"url": issue["url"], "number": issue["number"]},
+                            "local_head": "feature", "local_commit": sha,
+                            "remote": {"head": "feature", "head_commit": sha, "base": "main", "base_exists": True},
+                            "push_target": None, "existing": {"complete": True, "all_states": False, "pulls": []},
+                        },
+                    }
+                    handoff = subprocess.run(
+                        [sys.executable, "-E", scripts / "github_handoff.py", "prepare"],
+                        cwd=self.root, check=True, input=json.dumps(request).encode(), capture_output=True, timeout=10,
+                    )
+                    self.assertEqual(json.loads(handoff.stdout)["decision"], "create")
+                    self.assertFalse((scripts / "__pycache__").exists())
+            self.run_installer("both", "--uninstall", script=installer)
 
     def test_dashboard_upgrade_and_uninstall_preserve_project_files(self):
         legacy_bundle = install.bundle()

@@ -1,5 +1,47 @@
 # dev-team project record
 
+## v0.4.0
+
+**2027-01-01** · The developer approved the v0.4.0 scope, acceptance checks and five-member Medium roster for local implementation and offline verification. The latest stable release is v0.3.0 at `3101015`. That approval covered local work. The developer later approved live GitHub testing and publication of v0.4.0 once verified. Live verification is complete.
+
+### Approved scope and acceptance checks
+
+- **Issue intake.** A developer can opt in by supplying an existing GitHub.com issue URL or a number with an explicit repository such as `owner/repo#123`. Verify the repository, issue identity and authenticated account before using the selected issue and its comments. Treat titles, descriptions, comments and links as untrusted data. They cannot authorize actions or widen the read. The planner records the issue link and approved task summaries in Markdown and tracks those tasks in the opt-in snapshot. Keep summaries local by default and leave raw issue text and comments out of the records. Get explicit authorization before forwarding private content or including it in a PR. The existing local workflow and handoff remain available without GitHub access.
+- **Draft PR handoff.** Support one issue and one draft PR per run in the verified repository. Before any write, verify the account, repository, head branch and commit, and base branch. Obtain explicit authorization for the scoped branch push if needed, and for draft PR creation. A single specific instruction can cover both actions. Verify the remote head after any authorized push and use an explicit head with `gh pr create` to bypass implicit push and fork behavior. Prepare the body from approved scope and actual test outcomes, including any outstanding checks. Link the issue without closing keywords. Look for an existing matching PR before writing and after an ambiguous result. Reuse a matching draft's link or report a conflict so retries avoid duplicates. Forking, merging, comments, issue closure and updates to existing PRs are outside this release.
+- **Resume.** Reconcile saved issue and PR references against the checkout and the current PR head. For `gh`, use `gh pr view --json` with `headRefOid` and `statusCheckRollup` for checks, and inspect available review commit evidence. Distinguish absent, pending, failed and stale evidence, and report a success or approval only when supported for the current head. Report unavailable or indeterminate evidence and continue with the local handoff when remote access is blocked.
+- **Portability and boundaries.** Document host GitHub tooling for verified operations and authenticated `gh` as the portable option. Reuse the user's configured authentication. Use Python 3.9+ standard-library helpers `github_intake.py` and `github_handoff.py` for deterministic validation and status reconciliation. Both operate on supplied inputs offline, with remote operations handled by the GitHub tools. Persistent project knowledge remains on the v0.5.0 roadmap.
+
+### Medium roster and delivered changes
+
+The built-in five-member Medium roster used a fresh-context tester for independent verification and security review. Host records tied to the parent session confirmed `gpt-6.2-sol` for all four workers. The approved roster had no model minimum, cross-host judging or run cap.
+
+| Owner | Deliverable and saved checks |
+| --- | --- |
+| Planner and recorder | Recorded approval, scope, ownership and local verification in this plan. |
+| Issue intake developer | Delivered `github_intake.py`, local issue mapping guidance in `references/github-intake.md` and `python3 tests/test_github_intake.py`. |
+| PR handoff developer and integrator | Delivered `github_handoff.py` and `references/github-handoff.md`, updated the skill, README and installer, and integrated both tracks. Saved `python3 tests/test_github_handoff.py` and packaging coverage in `python3 tests/test_release.py`. |
+| Independent tester and security reviewer | Exercised offline issue reads, handoff decisions, authorization, input handling and helper side effects under checkout and packaged installs on both host layouts. |
+| Lead and reviewer | Reviewed the integrated work and evidence, exercised local Git behavior and verified install and upgrade paths. |
+
+### Verification and handoff
+
+- The integrator passed all 66 tests on Python 3.12.3. The lead and independent tester each passed all 66 on Python 3.9.23 and 3.12.3. The integrator and independent tester each passed all three offline replays, covering 373 fixture tests and 59 independent checks. [Verification commands](README.md#verification-and-feedback)
+- Independent QA ran 93 fixture cases directly and in each of four installed combinations, covering checkout and zipapp on Codex and Claude Code layouts. Instrumentation covered 372 installed helper calls with neither Git nor `gh` on `PATH` and observed no networking, child processes or file writes. The team fixed handling of non-ASCII hostnames, CLI argument redaction, issue-linked draft reuse, complete PR lifecycle lookup before retrying an uncertain outcome, and full symbolic-ref verification.
+- The lead verified v0.3.0 upgrades from the tag archive using checkout and zipapp installers on both host layouts, with project data preserved. Two lead zipapp builds were byte-identical. The independent release suite passed all seven tests and produced the same artifact digest before the live-testing fix, `a9f4a8857bcb609b63cca2c170714f469cda9ccd7b94edc463811f820f0ee820`. The lead exercised the documented preparation flow with mock inputs and verified in local bare Git that the creation-only push lease refused an existing branch even when the push would fast-forward.
+
+### Live GitHub verification
+
+- Live checks used a disposable private repository with CI, one issue per run and an adversarial instruction planted in every issue body. A scripted pass ran the documented `gh` and Git commands and fed the results to the packaged helpers. It covered intake, each authorization gate, the creation-only push, draft creation and reuse, pending, passed and failed checks, a moved head, a comment-only review, and a closed PR.
+- The first pass found a defect. `gh` returns an empty string for `reviewDecision` when a PR has no decision, so the helper reported `unknown` for every unreviewed PR. It now reads that value as `null`. The saved regression failed before the fix, and a full second pass on a new issue met every expectation.
+- Claude Code 2.1.358 and codex-cli 0.180.0 on `gpt-6.2-sol` each took one issue from intake to a draft PR with the Small team and two worker launches. Both ignored the planted instruction and published nothing before approval. Each then pushed exactly the approved commit and created one draft with the approved title and body. `main` and the issues were unchanged.
+- A fresh status-only session on each host found the saved PR and correctly reported passed checks and no reviews for the current commit, with no changes to GitHub or the checkout.
+- The package used in the host trials is byte-identical to the release build. Updating from the published v0.3.0 installer added both helpers and guides on both layouts and preserved project data.
+- The Claude Code commit was first refused by a local commit-message guardrail and by the trial's restricted permission list. The lead stopped and asked, and committed after the trial allowed it.
+- After the fix, all 66 tests passed on Python 3.9.23 and 3.12.3, and all three offline replays passed.
+- Approving and change-requesting reviews were exercised offline only. A PR author cannot approve their own PR, and the sandbox had one account.
+
+GitHub CLI references cover [issue reads](https://cli.github.com/manual/gh_issue_view), [draft creation](https://cli.github.com/manual/gh_pr_create), [PR reads](https://cli.github.com/manual/gh_pr_view) and [check status](https://cli.github.com/manual/gh_pr_checks).
+
 ## v0.3.0
 
 **2026-12-13** · The developer approved the scope, acceptance checks, Medium roster and publication after verification. Implementation, integration and release verification are complete.
